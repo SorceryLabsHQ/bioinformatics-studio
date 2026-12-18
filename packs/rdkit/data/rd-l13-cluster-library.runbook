@@ -1,0 +1,186 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a24418699920cbda",
+  "name": "rd-l13-cluster-library",
+  "meta": {
+    "created": "2026-12-05T02:46:20.313Z",
+    "modified": "2026-12-05T02:46:20.313Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Path to the library .smi file for clustering",
+      "id": "in_path",
+      "ref": "sys:data:string",
+      "title": "Input: library.smi path",
+      "kind": "tool",
+      "label": "Input: library.smi path",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "${WORKSPACE}/data/rdkit-dataset/inputs/library.smi"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "load",
+      "kind": "script",
+      "ref": "sys:script:python",
+      "label": "Adapter: SMI File to List",
+      "params": {
+        "code": "def smi_file_to_list(smi_path):\n    smiles = []\n    with open(smi_path) as fh:\n        for line in fh:\n            line = line.strip()\n            if not line:\n                continue\n            smiles.append(line.split()[0])\n    print(f\"loaded {len(smiles)} SMILES from {smi_path}\")\n    return {\"smiles_list\": smiles}",
+        "function_name": "smi_file_to_list"
+      },
+      "tags": [],
+      "tunables": [],
+      "env": {},
+      "in": [
+        {
+          "id": "smi_path",
+          "name": "smi_path",
+          "dtype": "file",
+          "description": "",
+          "role": "data"
+        }
+      ],
+      "out": [
+        {
+          "id": "smiles_list",
+          "name": "smiles_list",
+          "dtype": "list",
+          "description": ""
+        }
+      ],
+      "description": "Adapter: reads a .smi file and emits the SMILES list the cluster node expects",
+      "title": "Adapter: SMI File to List",
+      "language": "python",
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Butina-cluster the library by Morgan similarity",
+      "id": "cluster",
+      "ref": "custom:node_7b949314",
+      "title": "Cluster Molecules",
+      "kind": "script",
+      "label": "Cluster Molecules",
+      "origin": "custom:node_7b949314",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles_list",
+          "name": "smiles_list",
+          "dtype": "list",
+          "description": "SMILES library to cluster",
+          "role": "data"
+        },
+        {
+          "id": "cutoff",
+          "name": "cutoff",
+          "dtype": "float",
+          "description": "Butina distance cutoff (1 - similarity); 0.4 keeps pairs ~60% similar",
+          "role": "param"
+        },
+        {
+          "id": "fp_type",
+          "name": "fp_type",
+          "dtype": "string",
+          "description": "Fingerprint type: morgan | ecfp | rdkit | atompair | torsion | maccs",
+          "role": "param"
+        },
+        {
+          "id": "radius",
+          "name": "radius",
+          "dtype": "int",
+          "description": "Morgan radius (ECFP4=2, ECFP6=3)",
+          "role": "param"
+        },
+        {
+          "id": "n_bits",
+          "name": "n_bits",
+          "dtype": "int",
+          "description": "Fingerprint length in bits",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "clusters",
+          "name": "clusters",
+          "dtype": "list",
+          "description": "List of clusters; each cluster is a list of SMILES"
+        },
+        {
+          "id": "num_clusters",
+          "name": "num_clusters",
+          "dtype": "int",
+          "description": "Number of clusters"
+        },
+        {
+          "id": "cluster_sizes",
+          "name": "cluster_sizes",
+          "dtype": "list",
+          "description": "Members per cluster"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def cluster_molecules(smiles_list=[], cutoff=0.4, fp_type=\"morgan\", radius=2, n_bits=2048):\n    from rdkit import Chem, DataStructs\n    from rdkit.Chem import rdFingerprintGenerator, MACCSkeys\n    from rdkit.ML.Cluster import Butina\n\n    def _fp(mol, t, radius, n_bits):\n        if t in (\"morgan\", \"ecfp\"):\n            return rdFingerprintGenerator.GetMorganGenerator(radius=radius, fpSize=n_bits).GetFingerprint(mol)\n        if t == \"rdkit\":\n            return rdFingerprintGenerator.GetRDKitFPGenerator(fpSize=n_bits).GetFingerprint(mol)\n        if t == \"atompair\":\n            return rdFingerprintGenerator.GetAtomPairGenerator(fpSize=n_bits).GetFingerprint(mol)\n        if t in (\"torsion\", \"toptorsion\"):\n            return rdFingerprintGenerator.GetTopologicalTorsionGenerator(fpSize=n_bits).GetFingerprint(mol)\n        if t == \"maccs\":\n            return MACCSkeys.GenMACCSKeys(mol)\n        raise ValueError(f\"Unknown fingerprint type: {t}\")\n\n    t = fp_type.lower()\n    kept, fps = [], []\n    for smi in smiles_list or []:\n        m = Chem.MolFromSmiles(smi)\n        if m is not None:\n            kept.append(smi)\n            fps.append(_fp(m, t, int(radius), int(n_bits)))\n\n    dists = []\n    for i in range(1, len(fps)):\n        sims = DataStructs.BulkTanimotoSimilarity(fps[i], fps[:i])\n        dists.extend([1.0 - s for s in sims])\n\n    cluster_idxs = Butina.ClusterData(dists, len(fps), float(cutoff), isDistData=True)\n    clusters = [[kept[j] for j in c] for c in cluster_idxs]\n\n    result = {\n        \"clusters\": clusters,\n        \"num_clusters\": len(clusters),\n        \"cluster_sizes\": [len(c) for c in clusters],\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "cluster_molecules",
+        "cutoff": 0.4,
+        "fp_type": "morgan",
+        "radius": 2,
+        "n_bits": 2048
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "in_path.value",
+      "to": "load.smi_path"
+    },
+    {
+      "from": "load.smiles_list",
+      "to": "cluster.smiles_list"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

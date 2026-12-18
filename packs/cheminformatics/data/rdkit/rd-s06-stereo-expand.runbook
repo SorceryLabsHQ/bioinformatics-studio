@@ -1,0 +1,120 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a243ee9964c2f98e",
+  "name": "rd-s06-stereo-expand",
+  "meta": {
+    "created": "2026-12-05T02:00:40.036Z",
+    "modified": "2026-12-05T02:00:40.036Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Warfarin SMILES for stereoisomer enumeration",
+      "id": "in_smiles",
+      "ref": "sys:data:string",
+      "title": "warfarin_smiles",
+      "kind": "tool",
+      "label": "warfarin_smiles",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "CC(=O)CC(c1ccccc1)c1c(O)c2ccccc2oc1=O"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Enumerate stereoisomers of warfarin",
+      "id": "stereo",
+      "ref": "custom:node_8e76523c",
+      "title": "Enumerate Stereoisomers",
+      "kind": "script",
+      "label": "Enumerate Stereoisomers",
+      "origin": "custom:node_8e76523c",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        },
+        {
+          "id": "max_isomers",
+          "name": "max_isomers",
+          "dtype": "int",
+          "description": "Cap on the number of stereoisomers",
+          "role": "param"
+        },
+        {
+          "id": "only_unassigned",
+          "name": "only_unassigned",
+          "dtype": "bool",
+          "description": "Only enumerate unassigned stereocenters (existing stereo stays fixed)",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "stereoisomers",
+          "name": "stereoisomers",
+          "dtype": "list",
+          "description": "Isomeric SMILES of all stereoisomers"
+        },
+        {
+          "id": "num_stereoisomers",
+          "name": "num_stereoisomers",
+          "dtype": "int",
+          "description": "Number of stereoisomers found"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def enumerate_stereoisomers(smiles=\"\", max_isomers=256, only_unassigned=True):\n    from rdkit import Chem\n    from rdkit.Chem.EnumerateStereoisomers import EnumerateStereoisomers, StereoEnumerationOptions\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    opts = StereoEnumerationOptions(onlyUnassigned=only_unassigned, maxIsomers=int(max_isomers))\n    isomers = sorted({Chem.MolToSmiles(m, isomericSmiles=True) for m in EnumerateStereoisomers(mol, options=opts)})\n\n    result = {\"stereoisomers\": isomers, \"num_stereoisomers\": len(isomers)}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "enumerate_stereoisomers",
+        "max_isomers": 8
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "in_smiles.value",
+      "to": "stereo.smiles"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

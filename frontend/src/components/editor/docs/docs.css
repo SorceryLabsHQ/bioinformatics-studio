@@ -1,0 +1,83 @@
+/* Copyright 2026 Sorcery Labs, Inc.
+ * SPDX-License-Identifier: Apache-2.0 */
+
+/* Google Docs look: gray canvas, white letter page, 1in margins,
+ * Arial 11pt/1.5 — matches what Word/mammoth content expects. */
+
+.docs-page {
+  width: 8.5in;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12), 0 4px 20px rgb(0 0 0 / 0.08);
+  border: 1px solid rgb(0 0 0 / 0.06);
+}
+
+.docs-prose {
+  width: 8.5in;
+  box-sizing: border-box;
+  padding: 1in;
+  overflow-wrap: break-word;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 11pt;
+  line-height: 1.5;
+  color: #1f1f1f;
+  caret-color: #1f1f1f;
+}
+.docs-prose p { margin: 0 0 8pt; }
+.docs-prose h1, .docs-prose h2, .docs-prose h3,
+.docs-prose h4, .docs-prose h5, .docs-prose h6 {
+  font-weight: 400; color: #1f1f1f; margin: 16pt 0 4pt;
+}
+.docs-prose h1 { font-size: 20pt; }
+.docs-prose h2 { font-size: 16pt; }
+.docs-prose h3 { font-size: 14pt; }
+.docs-prose h4 { font-size: 12pt; }
+.docs-prose h5 { font-size: 11pt; }
+.docs-prose h6 { font-size: 11pt; font-style: italic; }
+.docs-prose a { color: #1155cc; text-decoration: underline; cursor: text; }
+.docs-prose ul, .docs-prose ol { padding-left: 24pt; margin: 0 0 8pt; }
+.docs-prose ul { list-style: disc; }
+.docs-prose ol { list-style: decimal; }
+.docs-prose ul[data-type="taskList"] { list-style: none; padding-left: 8pt; }
+.docs-prose ul[data-type="taskList"] li { display: flex; gap: 8px; }
+.docs-prose blockquote {
+  margin: 0 0 8pt; padding: 4pt 0 4pt 12pt;
+  border-left: 3px solid #ccc; color: #5f6368;
+}
+.docs-prose hr { border: none; border-top: 1px solid #dadce0; margin: 16pt 0; }
+.docs-prose code {
+  font-family: "Courier New", monospace; font-size: 10pt;
+  background: #f1f3f4; padding: 1px 4px; border-radius: 3px;
+}
+.docs-prose pre {
+  font-family: "Courier New", monospace; font-size: 10pt;
+  background: #f1f3f4; padding: 8pt 12pt; margin: 0 0 8pt;
+  white-space: pre-wrap;
+}
+.docs-prose pre code { background: none; padding: 0; }
+.docs-prose mark { padding: 0 1px; }
+.docs-prose table {
+  border-collapse: collapse; width: 100%; margin: 0 0 8pt;
+  table-layout: fixed;
+}
+.docs-prose td, .docs-prose th {
+  border: 1px solid #dadce0; padding: 4pt 6pt;
+  vertical-align: top; position: relative;
+}
+.docs-prose th { font-weight: 700; background: #f8f9fa; text-align: left; }
+.docs-prose img { max-width: 100%; height: auto; }
+
+/* explicit page break — a full-bleed notch across the white page,
+ * like the paper splitting in Google Docs' paged view */
+.docs-page-break {
+  margin: 24px -1in;
+  border: none;
+  border-top: 2px dashed #dadce0;
+  height: 0;
+  cursor: default;
+}
+.docs-page-break.ProseMirror-selectednode { outline: none; border-top-color: #1a73e8; }
+.docs-prose .ProseMirror-selectednode { outline: 2px solid #1a73e8; }
+.docs-prose.selectedCell::after {
+  background: rgb(26 115 232 / 0.08); content: "";
+  position: absolute; inset: 0; pointer-events: none;
+}

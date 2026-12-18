@@ -1,0 +1,196 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a24417ba6d2d9722",
+  "name": "rd-s12-qed-3d-shape",
+  "meta": {
+    "created": "2026-12-05T02:45:35.469Z",
+    "modified": "2026-12-05T02:45:35.469Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Caffeine SMILES input for drug-likeness and 3D shape branches",
+      "id": "in_smiles",
+      "ref": "sys:data:string",
+      "title": "Ligand: caffeine SMILES",
+      "kind": "tool",
+      "label": "Ligand: caffeine SMILES",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "CN1C=NC2=C1C(=O)N(C)C(=O)N2C"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "QED, Lipinski and Veber checks for caffeine",
+      "id": "qed",
+      "ref": "custom:node_4636bf69",
+      "title": "Drug Likeness Score",
+      "kind": "script",
+      "label": "Drug Likeness Score",
+      "origin": "custom:node_4636bf69",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "drug_likeness",
+          "name": "drug_likeness",
+          "dtype": "dict",
+          "description": "QED score + its component properties + Lipinski RO5 and Veber violation counts with pass flags",
+          "fields": [
+            "QED",
+            "MW",
+            "ALOGP",
+            "HBA",
+            "HBD",
+            "PSA",
+            "ROTB",
+            "AROM",
+            "ALERTS",
+            "LipinskiViolations",
+            "LipinskiPass",
+            "VeberViolations",
+            "VeberPass"
+          ]
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def drug_likeness(smiles=\"\"):\n    from rdkit import Chem\n    from rdkit.Chem import QED, rdMolDescriptors\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    props = QED.properties(mol)  # MW, ALOGP, HBA, HBD, PSA, ROTB, AROM, ALERTS\n    lipinski_violations = (\n        int(props.MW > 500)\n        + int(props.ALOGP > 5)\n        + int(props.HBD > 5)\n        + int(props.HBA > 10)\n    )\n    tpsa = rdMolDescriptors.CalcTPSA(mol)\n    veber_violations = int(tpsa > 140) + int(props.ROTB > 10)\n\n    drug_likeness = {\n        \"QED\": QED.qed(mol),\n        \"MW\": props.MW,\n        \"ALOGP\": props.ALOGP,\n        \"HBA\": props.HBA,\n        \"HBD\": props.HBD,\n        \"PSA\": props.PSA,\n        \"ROTB\": props.ROTB,\n        \"AROM\": props.AROM,\n        \"ALERTS\": props.ALERTS,\n        \"LipinskiViolations\": lipinski_violations,\n        \"LipinskiPass\": lipinski_violations == 0,\n        \"VeberViolations\": veber_violations,\n        \"VeberPass\": veber_violations == 0,\n    }\n    result = {\"drug_likeness\": drug_likeness}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "drug_likeness"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "desc": "3D shape descriptors via ETKDG embed for caffeine",
+      "id": "desc3d",
+      "ref": "custom:node_ef3ecab5",
+      "title": "Calculate 3D Descriptors",
+      "kind": "script",
+      "label": "Calculate 3D Descriptors",
+      "origin": "custom:node_ef3ecab5",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        },
+        {
+          "id": "random_seed",
+          "name": "random_seed",
+          "dtype": "int",
+          "description": "Random seed for reproducible ETKDG embedding",
+          "role": "param"
+        },
+        {
+          "id": "optimize",
+          "name": "optimize",
+          "dtype": "bool",
+          "description": "Run MMFF (fallback UFF) geometry optimization after embedding",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "descriptors_3d",
+          "name": "descriptors_3d",
+          "dtype": "dict",
+          "description": "3D shape descriptors: PMI1-3, NPR1-2, asphericity, eccentricity, inertial shape factor, radius of gyration, spherocity index, PBF",
+          "fields": [
+            "PMI1",
+            "PMI2",
+            "PMI3",
+            "NPR1",
+            "NPR2",
+            "Asphericity",
+            "Eccentricity",
+            "InertialShapeFactor",
+            "RadiusOfGyration",
+            "SpherocityIndex",
+            "PBF"
+          ]
+        },
+        {
+          "id": "molblock_3d",
+          "name": "molblock_3d",
+          "dtype": "string",
+          "description": "Mol block with 3D coordinates"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def calculate_3d_descriptors(smiles=\"\", random_seed=42, optimize=True):\n    from rdkit import Chem\n    from rdkit.Chem import AllChem, rdMolDescriptors\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n    mol = Chem.AddHs(mol)\n\n    params = AllChem.ETKDGv3()\n    params.randomSeed = int(random_seed)\n    if AllChem.EmbedMolecule(mol, params) != 0:\n        raise ValueError(\"3D embedding failed\")\n\n    if optimize:\n        if AllChem.MMFFHasAllMoleculeParams(mol):\n            AllChem.MMFFOptimizeMolecule(mol)\n        else:\n            AllChem.UFFOptimizeMolecule(mol)\n\n    descriptors_3d = {\n        \"PMI1\": rdMolDescriptors.CalcPMI1(mol),\n        \"PMI2\": rdMolDescriptors.CalcPMI2(mol),\n        \"PMI3\": rdMolDescriptors.CalcPMI3(mol),\n        \"NPR1\": rdMolDescriptors.CalcNPR1(mol),\n        \"NPR2\": rdMolDescriptors.CalcNPR2(mol),\n        \"Asphericity\": rdMolDescriptors.CalcAsphericity(mol),\n        \"Eccentricity\": rdMolDescriptors.CalcEccentricity(mol),\n        \"InertialShapeFactor\": rdMolDescriptors.CalcInertialShapeFactor(mol),\n        \"RadiusOfGyration\": rdMolDescriptors.CalcRadiusOfGyration(mol),\n        \"SpherocityIndex\": rdMolDescriptors.CalcSpherocityIndex(mol),\n        \"PBF\": rdMolDescriptors.CalcPBF(mol),\n    }\n    result = {\"descriptors_3d\": descriptors_3d, \"molblock_3d\": Chem.MolToMolBlock(mol)}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "calculate_3d_descriptors",
+        "random_seed": 42,
+        "optimize": true
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 164
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "in_smiles.value",
+      "to": "qed.smiles"
+    },
+    {
+      "from": "in_smiles.value",
+      "to": "desc3d.smiles"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

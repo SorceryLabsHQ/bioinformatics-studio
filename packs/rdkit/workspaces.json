@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "folders": [
+    {"path": "/opt/seed/rdkit", "name": "rdkit", "copy": true}
+  ]
+}

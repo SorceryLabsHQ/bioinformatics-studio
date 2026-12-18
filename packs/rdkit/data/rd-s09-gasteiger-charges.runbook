@@ -1,0 +1,117 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a243eeaed5f35edf",
+  "name": "rd-s09-gasteiger-charges",
+  "meta": {
+    "created": "2026-12-05T02:00:45.525Z",
+    "modified": "2026-12-05T02:00:45.525Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Phenol SMILES for partial-charge computation",
+      "id": "in_smiles",
+      "ref": "sys:data:string",
+      "title": "phenol_smiles",
+      "kind": "tool",
+      "label": "phenol_smiles",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "Oc1ccccc1"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Compute Gasteiger partial charges for phenol",
+      "id": "chg",
+      "ref": "custom:node_120e29b7",
+      "title": "Gasteiger Charges",
+      "kind": "script",
+      "label": "Gasteiger Charges",
+      "origin": "custom:node_120e29b7",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "charges",
+          "name": "charges",
+          "dtype": "list",
+          "description": "Per-atom Gasteiger partial charges, in atom order"
+        },
+        {
+          "id": "formal_charge",
+          "name": "formal_charge",
+          "dtype": "int",
+          "description": "Net formal charge of the molecule"
+        },
+        {
+          "id": "min_charge",
+          "name": "min_charge",
+          "dtype": "int",
+          "description": "Minimum partial charge"
+        },
+        {
+          "id": "max_charge",
+          "name": "max_charge",
+          "dtype": "int",
+          "description": "Maximum partial charge"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def gasteiger_charges(smiles=\"\"):\n    from rdkit import Chem\n    from rdkit.Chem import AllChem\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    AllChem.ComputeGasteigerCharges(mol)\n    charges = [round(float(a.GetProp(\"_GasteigerCharge\")), 4) for a in mol.GetAtoms()]\n\n    result = {\n        \"charges\": charges,\n        \"formal_charge\": Chem.GetFormalCharge(mol),\n        \"min_charge\": min(charges) if charges else 0.0,\n        \"max_charge\": max(charges) if charges else 0.0,\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "gasteiger_charges"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "in_smiles.value",
+      "to": "chg.smiles"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

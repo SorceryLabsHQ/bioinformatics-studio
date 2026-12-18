@@ -1,0 +1,331 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a244188b2e268096",
+  "name": "rd-l15-fragment-cluster",
+  "meta": {
+    "created": "2026-12-05T02:46:28.910Z",
+    "modified": "2026-12-05T02:46:28.910Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Benzamide SMILES seed for the expansion chain",
+      "id": "in_seed",
+      "ref": "sys:data:string",
+      "title": "Ligand: benzamide SMILES",
+      "kind": "tool",
+      "label": "Ligand: benzamide SMILES",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "O=C(N)c1ccccc1"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "RECAP-fragment the benzamide seed",
+      "id": "frag",
+      "ref": "custom:node_e1616c3d",
+      "title": "Fragment Molecule",
+      "kind": "script",
+      "label": "Fragment Molecule",
+      "origin": "custom:node_e1616c3d",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule to fragment",
+          "role": "param"
+        },
+        {
+          "id": "method",
+          "name": "method",
+          "dtype": "string",
+          "description": "Fragmentation method: 'brics' or 'recap'",
+          "role": "param"
+        },
+        {
+          "id": "min_fragment_size",
+          "name": "min_fragment_size",
+          "dtype": "int",
+          "description": "Minimum fragment size in atoms",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "fragments",
+          "name": "fragments",
+          "dtype": "list",
+          "description": "Fragment SMILES (BRICS keeps attachment-point dummy labels)"
+        },
+        {
+          "id": "num_fragments",
+          "name": "num_fragments",
+          "dtype": "int",
+          "description": "Number of fragments"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def fragment_molecule(smiles=\"\", method=\"brics\", min_fragment_size=1):\n    from rdkit import Chem\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    m = method.lower()\n    if m == \"recap\":\n        from rdkit.Chem import Recap\n        tree = Recap.RecapDecompose(mol, minFragmentSize=int(min_fragment_size))\n        fragments = sorted(tree.GetLeaves().keys()) if tree else []\n    elif m == \"brics\":\n        from rdkit.Chem import BRICS\n        fragments = sorted(BRICS.BRICSDecompose(mol, minFragmentSize=int(min_fragment_size)))\n    else:\n        raise ValueError(f\"Unknown fragmentation method: {method} (use 'recap' or 'brics')\")\n\n    result = {\"fragments\": fragments, \"num_fragments\": len(fragments)}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "fragment_molecule",
+        "method": "brics",
+        "min_fragment_size": 3
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "desc": "BRICS-rebuild products from the synthons",
+      "id": "brics",
+      "ref": "custom:node_60fdd9cf",
+      "title": "BRICS Build",
+      "kind": "script",
+      "label": "BRICS Build",
+      "origin": "custom:node_60fdd9cf",
+      "language": "python",
+      "in": [
+        {
+          "id": "fragment_smiles",
+          "name": "fragment_smiles",
+          "dtype": "list",
+          "description": "BRICS fragment SMILES (with dummy attachment labels, e.g. from Fragment Molecule)",
+          "role": "data"
+        },
+        {
+          "id": "max_products",
+          "name": "max_products",
+          "dtype": "int",
+          "description": "Cap on unique products returned",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "products",
+          "name": "products",
+          "dtype": "list",
+          "description": "Unique assembled molecule SMILES"
+        },
+        {
+          "id": "num_products",
+          "name": "num_products",
+          "dtype": "int",
+          "description": "Number of products built"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def brics_build(fragment_smiles=[], max_products=100):\n    from rdkit import Chem\n    from rdkit.Chem import BRICS\n\n    frags = [Chem.MolFromSmiles(s) for s in fragment_smiles or []]\n    frags = [f for f in frags if f is not None]\n    if not frags:\n        raise ValueError(\"No valid BRICS fragments provided\")\n\n    products = []\n    seen = set()\n    for prod in BRICS.BRICSBuild(frags):\n        smi = Chem.MolToSmiles(prod)\n        if smi not in seen:\n            seen.add(smi)\n            products.append(smi)\n        if len(products) >= int(max_products):\n            break\n\n    result = {\"products\": products, \"num_products\": len(products)}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "brics_build",
+        "max_products": 30
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Cluster the rebuilt products by Morgan similarity",
+      "id": "cluster",
+      "ref": "custom:node_7b949314",
+      "title": "Cluster Molecules",
+      "kind": "script",
+      "label": "Cluster Molecules",
+      "origin": "custom:node_7b949314",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles_list",
+          "name": "smiles_list",
+          "dtype": "list",
+          "description": "SMILES library to cluster",
+          "role": "data"
+        },
+        {
+          "id": "cutoff",
+          "name": "cutoff",
+          "dtype": "float",
+          "description": "Butina distance cutoff (1 - similarity); 0.4 keeps pairs ~60% similar",
+          "role": "param"
+        },
+        {
+          "id": "fp_type",
+          "name": "fp_type",
+          "dtype": "string",
+          "description": "Fingerprint type: morgan | ecfp | rdkit | atompair | torsion | maccs",
+          "role": "param"
+        },
+        {
+          "id": "radius",
+          "name": "radius",
+          "dtype": "int",
+          "description": "Morgan radius (ECFP4=2, ECFP6=3)",
+          "role": "param"
+        },
+        {
+          "id": "n_bits",
+          "name": "n_bits",
+          "dtype": "int",
+          "description": "Fingerprint length in bits",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "clusters",
+          "name": "clusters",
+          "dtype": "list",
+          "description": "List of clusters; each cluster is a list of SMILES"
+        },
+        {
+          "id": "num_clusters",
+          "name": "num_clusters",
+          "dtype": "int",
+          "description": "Number of clusters"
+        },
+        {
+          "id": "cluster_sizes",
+          "name": "cluster_sizes",
+          "dtype": "list",
+          "description": "Members per cluster"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def cluster_molecules(smiles_list=[], cutoff=0.4, fp_type=\"morgan\", radius=2, n_bits=2048):\n    from rdkit import Chem, DataStructs\n    from rdkit.Chem import rdFingerprintGenerator, MACCSkeys\n    from rdkit.ML.Cluster import Butina\n\n    def _fp(mol, t, radius, n_bits):\n        if t in (\"morgan\", \"ecfp\"):\n            return rdFingerprintGenerator.GetMorganGenerator(radius=radius, fpSize=n_bits).GetFingerprint(mol)\n        if t == \"rdkit\":\n            return rdFingerprintGenerator.GetRDKitFPGenerator(fpSize=n_bits).GetFingerprint(mol)\n        if t == \"atompair\":\n            return rdFingerprintGenerator.GetAtomPairGenerator(fpSize=n_bits).GetFingerprint(mol)\n        if t in (\"torsion\", \"toptorsion\"):\n            return rdFingerprintGenerator.GetTopologicalTorsionGenerator(fpSize=n_bits).GetFingerprint(mol)\n        if t == \"maccs\":\n            return MACCSkeys.GenMACCSKeys(mol)\n        raise ValueError(f\"Unknown fingerprint type: {t}\")\n\n    t = fp_type.lower()\n    kept, fps = [], []\n    for smi in smiles_list or []:\n        m = Chem.MolFromSmiles(smi)\n        if m is not None:\n            kept.append(smi)\n            fps.append(_fp(m, t, int(radius), int(n_bits)))\n\n    dists = []\n    for i in range(1, len(fps)):\n        sims = DataStructs.BulkTanimotoSimilarity(fps[i], fps[:i])\n        dists.extend([1.0 - s for s in sims])\n\n    cluster_idxs = Butina.ClusterData(dists, len(fps), float(cutoff), isDistData=True)\n    clusters = [[kept[j] for j in c] for c in cluster_idxs]\n\n    result = {\n        \"clusters\": clusters,\n        \"num_clusters\": len(clusters),\n        \"cluster_sizes\": [len(c) for c in clusters],\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "cluster_molecules",
+        "cutoff": 0.6,
+        "fp_type": "morgan"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 900,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Murcko scaffold of the seed for series bookkeeping",
+      "id": "scaf",
+      "ref": "custom:node_d674c455",
+      "title": "Murcko Scaffold",
+      "kind": "script",
+      "label": "Murcko Scaffold",
+      "origin": "custom:node_d674c455",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        },
+        {
+          "id": "include_chirality",
+          "name": "include_chirality",
+          "dtype": "bool",
+          "description": "Keep stereochemistry in the scaffold SMILES",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "scaffold_smiles",
+          "name": "scaffold_smiles",
+          "dtype": "string",
+          "description": "Murcko (Bemis-Murcko) scaffold SMILES"
+        },
+        {
+          "id": "generic_scaffold_smiles",
+          "name": "generic_scaffold_smiles",
+          "dtype": "string",
+          "description": "Generic scaffold SMILES: all atoms C, all bonds single"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def murcko_scaffold(smiles=\"\", include_chirality=False):\n    from rdkit import Chem\n    from rdkit.Chem.Scaffolds import MurckoScaffold\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    scaffold = MurckoScaffold.GetScaffoldForMol(mol)\n    generic = MurckoScaffold.MakeScaffoldGeneric(scaffold) if scaffold.GetNumAtoms() else scaffold\n\n    result = {\n        \"scaffold_smiles\": Chem.MolToSmiles(scaffold, isomericSmiles=include_chirality),\n        \"generic_scaffold_smiles\": Chem.MolToSmiles(generic),\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "murcko_scaffold"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 190
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "in_seed.value",
+      "to": "frag.smiles"
+    },
+    {
+      "from": "frag.fragments",
+      "to": "brics.fragment_smiles"
+    },
+    {
+      "from": "brics.products",
+      "to": "cluster.smiles_list"
+    },
+    {
+      "from": "in_seed.value",
+      "to": "scaf.smiles"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

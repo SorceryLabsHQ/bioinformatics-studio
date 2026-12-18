@@ -1,0 +1,238 @@
+# syntax=docker/dockerfile:1
+# Sorcery-Studio — server tier (SORCERY_DESKTOP=0) + built SPA.
+# Build context = REPO ROOT (needs frontend/ + backend/):
+#   docker build -f Dockerfile.server -t sorcery-studio-server .
+#
+# The default image ships the NUITKA-COMPILED sorcery-worker (same
+# standalone onedir build.sh produces for the desktop) — backend/app
+# source is never copied in. `--target dev` produces the old source
+# layout (venv + python -m app) for the dev-live reload overlay.
+#
+# NOTE: frontend devDeps pin @rolldown/binding-linux-arm64-gnu — this
+# image builds linux/arm64 only. For linux/amd64 (ECS Fargate x86)
+# the frontend/package.json pin must switch to the x64-gnu binding.
+
+# --- stage 1: frontend SPA -> dist/ -----------------------------------
+FROM node:22-alpine AS frontend
+WORKDIR /src/frontend
+COPY frontend/package.json frontend/package-lock.json ./
+# --legacy-peer-deps: package-lock has @tiptap peer conflicts (same
+# reason local dev needs npm install --force)
+RUN npm ci --no-audit --no-fund --legacy-peer-deps
+COPY frontend/ ./
+# All VITE_* config comes from build args — .env* files are excluded by
+# .dockerignore so dev-loopback values can never leak into an image.
+# VITE_FIREBASE_AUTH_EMULATOR_HOST is BROWSER-facing: use the host-published
+# port (e.g. localhost:5401), not container DNS.
+ARG VITE_FIREBASE_API_KEY=""
+ARG VITE_FIREBASE_AUTH_DOMAIN=""
+ARG VITE_FIREBASE_PROJECT_ID=""
+ARG VITE_FIREBASE_APP_ID=""
+ARG VITE_FIREBASE_AUTH_EMULATOR_HOST=""
+ARG VITE_LABS_URL=""
+ENV VITE_FIREBASE_API_KEY=$VITE_FIREBASE_API_KEY \
+    VITE_FIREBASE_AUTH_DOMAIN=$VITE_FIREBASE_AUTH_DOMAIN \
+    VITE_FIREBASE_PROJECT_ID=$VITE_FIREBASE_PROJECT_ID \
+    VITE_FIREBASE_APP_ID=$VITE_FIREBASE_APP_ID \
+    VITE_FIREBASE_AUTH_EMULATOR_HOST=$VITE_FIREBASE_AUTH_EMULATOR_HOST \
+    VITE_LABS_URL=$VITE_LABS_URL
+RUN npm run build
+# Fail the build on an empty/broken dist — COPY --from=frontend below
+# keys its cache on this stage's definition, not output content, so a
+# poisoned snapshot can otherwise ship 0-byte bundles silently.
+RUN test -s dist/index.html \
+    && find dist/assets -name 'index-*.js' -size +100k | grep -q .
+
+# --- stage 2: backend base — conda + synced venv ----------------------
+# Shared by the compile stage (needs the venv for Nuitka's dep scan) and
+# the dev target (runtime venv). The production runtime stage copies
+# ONLY /opt/conda out of this — the venv and source stay behind.
+FROM python:3.12-slim AS base
+ENV PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+# Miniforge — real conda (conda-forge native) for node-pack installers
+# (e.g. sorcerylab/scanpy's install.sh shells out to conda create/env
+# list/info). /opt/conda/envs + pkgs are symlinked onto /data by the
+# entrypoint so envs and the package cache survive container rebuilds.
+ARG TARGETARCH
+RUN case "$TARGETARCH" in arm64|aarch64) MARCH=aarch64 ;; *) MARCH=x86_64 ;; esac \
+    && curl -fL "https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-${MARCH}.sh" -o /tmp/miniforge.sh \
+    && bash /tmp/miniforge.sh -b -p /opt/conda \
+    && rm /tmp/miniforge.sh \
+    && /opt/conda/bin/conda clean -afy
+# only `conda` goes on PATH — /opt/conda/bin/python is 3.14 and must NOT
+# shadow the system 3.12 that the backend venv + uv builds target
+RUN ln -s /opt/conda/bin/conda /usr/local/bin/conda \
+    && ln -s /opt/conda/bin/activate /usr/local/bin/conda-activate 2>/dev/null || true
+ENV CONDA_AUTO_ACTIVATE_BASE=false
+RUN pip install --no-cache-dir uv
+WORKDIR /srv
+COPY backend/pyproject.toml backend/uv.lock ./
+# project has no build-system -> uv treats it as virtual; deps only
+RUN uv sync --frozen --no-dev --no-install-project
+
+# --- stage 3: Nuitka compile — server-tier sorcery-worker onedir ------
+# Mirrors scripts/build.sh exactly: pinned Nuitka, --standalone onedir,
+# the same --include-package/--include-data set, build_mode+edition
+# markers baked as data files. Nuitka needs a C compiler + patchelf;
+# ccache (cache-mounted) is what makes rebuilds minutes not an hour.
+FROM base AS compile
+# build-essential, not bare gcc — slim lacks the libc headers Nuitka's
+# generated C includes (#include_next <limits.h> dies without libc6-dev)
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends build-essential patchelf ccache \
+    && rm -rf /var/lib/apt/lists/*
+COPY backend/desktop_main.py ./
+COPY backend/app ./app
+COPY backend/node_runtime ./node_runtime
+# Prompts compile into the binary instead of shipping as plaintext data
+# files — embed_prompts.py emits app/agent/prompts/_data.py (zlib+base85
+# blob consumed by prompts/_embedded.py); the prompts --include-data-dir
+# flag is intentionally absent below.
+COPY backend/scripts/embed_prompts.py ./scripts/embed_prompts.py
+RUN python scripts/embed_prompts.py
+# Nuitka is PINNED (same as build.sh) — float it and a same-day release
+# can turn a release build into a debugging session.
+ARG NUITKA_VERSION=4.3.5
+# ~2.5GB per C-compile job (build.sh heuristic) — 4 jobs ≈ 10GB peaks.
+# Override with --build-arg NUITKA_JOBS=N on bigger builders.
+ARG NUITKA_JOBS=4
+# edition marker — desktop.py edition() reads it when SORCERY_EDITION
+# env is unset (the mesh sets teams on the studio service).
+ARG SORCERY_EDITION=server
+RUN printf 'server' > build_mode && printf '%s' "$SORCERY_EDITION" > edition
+RUN --mount=type=cache,target=/root/.cache/ccache \
+    uv run --with "nuitka==${NUITKA_VERSION}" python -m nuitka \
+    --standalone \
+    --include-data-files=build_mode=build_mode \
+    --include-data-files=edition=edition \
+    --assume-yes-for-downloads \
+    --output-dir=dist \
+    --output-filename=sorcery-worker \
+    --jobs=${NUITKA_JOBS} \
+    --lto=no \
+    --include-package=app \
+    --include-package=uvicorn \
+    --include-package=httptools \
+    --include-package=websockets \
+    --include-package=watchfiles \
+    --include-package=dotenv \
+    --include-package=yaml \
+    --include-package=uvloop \
+    --include-data-files=node_runtime=node_runtime/=**/*.py \
+    --include-data-dir=app/agent/catalog/schema=app/agent/catalog/schema \
+    --noinclude-pytest-mode=nofollow \
+    desktop_main.py
+
+# --- dev target: source layout for the dev-live reload overlay --------
+# Identical to the old image — venv on PATH, /srv/app bind-mountable,
+# python -m app entrypoint. compose.dev-live.yaml builds this target.
+FROM base AS dev
+COPY backend/app ./app
+COPY backend/node_runtime ./node_runtime
+COPY backend/scripts ./scripts
+RUN chmod +x scripts/docker-entrypoint.sh
+COPY --from=frontend /src/frontend/dist ./frontend/dist
+# pots provision unprivileged per-user OS accounts (uid 1000+) — /srv is
+# the app's private runtime tree, never a user-facing path (demoted
+# processes get vendored copies in their workdirs), so close it to
+# anyone but root.
+RUN chmod -R o-rwx /srv
+
+ENV PATH="/srv/.venv/bin:$PATH" \
+    SORCERY_DESKTOP=0 \
+    SORCERY_PORT=8899 \
+    SORCERY_FRONTEND_DIR=/srv/frontend/dist \
+    SORCERY_DATA_DIR=/data
+VOLUME /data
+EXPOSE 8899
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8899/health')" || exit 1
+ENTRYPOINT ["/srv/scripts/docker-entrypoint.sh"]
+
+# --- runtime: the shipped image — compiled worker, NO source ----------
+# Ships dist/desktop_main.dist as /srv/backend (binary =
+# /srv/backend/sorcery-worker; node_runtime/, build_mode, edition, the
+# agent prompts/schema data live inside it). System python stays for
+# the entrypoint heredoc, healthcheck and ops scripts; backend/app and
+# the build venv never enter this stage. god-mode's `import app` layer
+# is NOT here — operators use `sorcery-worker has-users|reactivate|
+# create-admin|reset-password`, or the dev target for full god-mode.
+FROM python:3.12-slim AS server
+ENV PYTHONUNBUFFERED=1
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+ARG TARGETARCH
+COPY --from=base /opt/conda /opt/conda
+RUN ln -s /opt/conda/bin/conda /usr/local/bin/conda \
+    && ln -s /opt/conda/bin/activate /usr/local/bin/conda-activate 2>/dev/null || true
+ENV CONDA_AUTO_ACTIVATE_BASE=false
+# The system python3 is the fallback interpreter for unpinned python
+# nodes in this compiled build (see _python_fallback in the orchestrator
+# executor) — ship `requests` so the stock database/runbook fetchers
+# work on a fresh pot with no pack installed. Heavier scientific deps
+# (pandas, rdkit, ...) stay in pack-provisioned conda envs.
+RUN pip install --no-cache-dir requests
+WORKDIR /srv
+COPY --from=compile /srv/dist/desktop_main.dist ./backend
+COPY --from=frontend /src/frontend/dist ./frontend/dist
+# Baked product version — a marker data file like `edition`, read by
+# app_version() inside the compiled binary (env can't fake it).
+ARG SORCERY_VERSION=dev
+RUN printf '%s' "$SORCERY_VERSION" > backend/version
+COPY backend/scripts ./scripts
+# Ship-safety audit — this image is the distributed artifact: fail the
+# build rather than publish a leak. Forbidden: sourcemaps + frontend
+# source (*.map/*.ts/*.tsx/*.jsx, package.json — near-original code),
+# backend .py outside the two sanctioned plaintext dirs (node_runtime/
+# is vendored code exec'd inside pack conda envs; scripts/ is the
+# entrypoint+ops helpers), and .env* files (.dockerignore strips them
+# from the context — this is the belt to those suspenders).
+RUN echo '== ship-safety audit ==' \
+ && ! find frontend \( -name '*.map' -o -name '*.ts' -o -name '*.tsx' \
+        -o -name '*.jsx' -o -name 'package.json' -o -name 'vite.config.*' \
+      \) -print | grep -q . \
+ && test "$(find . -name '*.py' \
+        -not -path './backend/node_runtime/*' \
+        -not -path './scripts/*' | wc -l)" = 0 \
+ && ! find . -path '*agent/prompts*' \( -name '*.md' -o -name '*.json' \) \
+        -print | grep -q . \
+ && ! find . -name '.env*' -print | grep -q . \
+ && echo 'ship-safety audit: clean'
+RUN chmod +x scripts/docker-entrypoint.sh
+# same rule as the dev stage — /srv is app-private; pot OS users have
+# no business reading the compiled worker tree or bundled assets.
+RUN chmod -R o-rwx /srv
+
+ENV SORCERY_DESKTOP=0 \
+    SORCERY_HOST=0.0.0.0 \
+    SORCERY_PORT=8899 \
+    SORCERY_FRONTEND_DIR=/srv/frontend/dist \
+    SORCERY_DATA_DIR=/data
+VOLUME /data
+EXPOSE 8899
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8899/health')" || exit 1
+ENTRYPOINT ["/srv/scripts/docker-entrypoint.sh"]
+
+# --- pot: the hosted ENTERPRISE tier --------------------------------
+# --- selfhost: STANDALONE desktop semantics in a container ----------
+# Single-user: /api/admin never mounts, no OS-account provisioning,
+# self-serve sign-in — the owner IS the instance. The baked markers
+# can't be env-escalated to a managed tier. SORCERY_DESKTOP=1 (the
+# server stage pins =0) unlocks desktop_mode() — the confinement and
+# os-account gates relax because there's no privilege boundary inside
+# a personal instance.
+FROM server AS selfhost
+RUN printf 'desktop' > backend/edition && printf 'desktop' > backend/build_mode
+ENV SORCERY_DESKTOP=1
+ARG SORCERY_VERSION
+LABEL org.opencontainers.image.version="$SORCERY_VERSION" \
+      org.opencontainers.image.vendor="Sorcery Labs, Inc." \
+      org.opencontainers.image.title="Sorcery Studio — self-hosted" \
+      org.opencontainers.image.description="Standalone single-user instance — your machine, your data, no admin surface" \
+      org.opencontainers.image.source="https://github.com/SorceryLabsHQ/sorcery-studio"

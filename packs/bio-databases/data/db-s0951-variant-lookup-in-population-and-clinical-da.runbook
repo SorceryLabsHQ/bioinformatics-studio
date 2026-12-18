@@ -1,0 +1,300 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_46d777aae2e84551",
+  "name": "db-s0951-variant-lookup-in-population-and-clinical-da",
+  "meta": {
+    "created": "2026-12-06T01:58:25.000Z",
+    "modified": "2026-12-06T01:58:25.000Z",
+    "author": "",
+    "tags": [
+      "database",
+      "short"
+    ]
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "id": "rsid_in",
+      "ref": "sys:data:string",
+      "title": "rsid_input",
+      "desc": "Input: rsID to annotate across variant databases",
+      "kind": "tool",
+      "label": "rsid_input",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "rs334"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "dbsnp",
+      "ref": "custom:node_5b613e69",
+      "kind": "script",
+      "title": "dbSNP \u2014 Search",
+      "label": "dbSNP \u2014 Search",
+      "origin": "custom:node_5b613e69",
+      "language": "python",
+      "in": [
+        {
+          "id": "query",
+          "name": "query",
+          "dtype": "string",
+          "description": "query parameter",
+          "role": "param"
+        },
+        {
+          "id": "max_results",
+          "name": "max_results",
+          "dtype": "int",
+          "description": "max_results parameter",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "bool",
+          "description": "Whether the query succeeded"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "Raw result payload from dbSNP.search"
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "string",
+          "description": "Error message if the query failed"
+        }
+      ],
+      "params": {
+        "code": "def dbsnp_search(query='', max_results=10):\n    import json as _json\n    from app.routes.ai_chat_agent.bio_fetchers import execute_database_operation\n\n    kwargs = {}\n    kwargs[\"query\"] = query\n    kwargs[\"max_results\"] = int(max_results)\n\n    res = execute_database_operation(\"dbsnp\", \"search\", **kwargs)\n    result = {\n        \"success\": bool(res.get(\"success\")) if isinstance(res, dict) else False,\n        \"result\": res.get(\"result\", res) if isinstance(res, dict) else res,\n        \"error\": res.get(\"error\", \"\") if isinstance(res, dict) else \"unexpected result\",\n    }\n    print(_json.dumps(result, indent=2, default=str))\n    return result\n\n_kw = {k: globals()[k] for k in ('query', 'max_results') if k in globals()}\n_res = dbsnp_search(**_kw)\nglobals().update(_res if isinstance(_res, dict) else {'result': _res})\n",
+        "function_name": "dbsnp_search",
+        "max_results": 5
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      },
+      "desc": "dbSNP \u2014 Search"
+    },
+    {
+      "id": "pick",
+      "ref": "sys:script:python",
+      "title": "Pick rsID",
+      "desc": "Adapter: normalize the dbSNP hit to an rsID for the ClinVar lookup",
+      "kind": "script",
+      "label": "Pick rsID",
+      "language": "python",
+      "in": [
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "dbSNP result payload",
+          "role": "data"
+        },
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "any",
+          "description": "dbSNP success flag",
+          "role": "data"
+        }
+      ],
+      "out": [
+        {
+          "id": "rsid",
+          "name": "rsid",
+          "dtype": "string",
+          "description": "normalized rsID"
+        }
+      ],
+      "params": {
+        "code": "def pick_rsid(result=None, success=None):\n    import json\n    def find(obj, keys, depth=0):\n        if depth > 4 or obj is None: return None\n        if isinstance(obj, dict):\n            for k in keys:\n                v = obj.get(k)\n                if v and not isinstance(v, (dict, list)): return v\n            for v in obj.values():\n                f = find(v, keys, depth + 1)\n                if f: return f\n        elif isinstance(obj, list):\n            for item in obj:\n                f = find(item, keys, depth + 1)\n                if f: return f\n        return None\n    val = find(result, ['rsid', 'rs_id', 'rsId', 'dbsnpId', 'id'])\n    if not val:\n        raise ValueError('no rsID in search result: ' + json.dumps(result, default=str)[:200])\n    val = str(val).strip()\n    if not val.lower().startswith('rs'):\n        val = 'rs' + val.lstrip('rs')\n    print('picked rsID:', val)\n    return {'rsid': val}",
+        "function_name": "pick_rsid"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 0
+      }
+    },
+    {
+      "id": "clinvar",
+      "ref": "custom:node_950175ac",
+      "kind": "script",
+      "title": "ClinVar \u2014 Search Variants",
+      "label": "ClinVar \u2014 Search Variants",
+      "origin": "custom:node_950175ac",
+      "language": "python",
+      "in": [
+        {
+          "id": "query",
+          "name": "query",
+          "dtype": "string",
+          "description": "Search query (e.g., \"BRCA1\", \"c.5266dupC\")",
+          "role": "param"
+        },
+        {
+          "id": "limit",
+          "name": "limit",
+          "dtype": "int",
+          "description": "Max results",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "bool",
+          "description": "Whether the query succeeded"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "Raw result payload from ClinVar.search_variants"
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "string",
+          "description": "Error message if the query failed"
+        }
+      ],
+      "params": {
+        "code": "def clinvar_search_variants(query='', limit=10):\n    import json as _json\n    from app.routes.ai_chat_agent.bio_fetchers import execute_database_operation\n\n    kwargs = {}\n    kwargs[\"query\"] = query\n    kwargs[\"limit\"] = int(limit)\n\n    res = execute_database_operation(\"clinvar\", \"search_variants\", **kwargs)\n    result = {\n        \"success\": bool(res.get(\"success\")) if isinstance(res, dict) else False,\n        \"result\": res.get(\"result\", res) if isinstance(res, dict) else res,\n        \"error\": res.get(\"error\", \"\") if isinstance(res, dict) else \"unexpected result\",\n    }\n    print(_json.dumps(result, indent=2, default=str))\n    return result\n\n_kw = {k: globals()[k] for k in ('query', 'limit') if k in globals()}\n_res = clinvar_search_variants(**_kw)\nglobals().update(_res if isinstance(_res, dict) else {'result': _res})\n",
+        "function_name": "clinvar_search_variants",
+        "limit": 5
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 900,
+        "y": 0
+      },
+      "desc": "ClinVar \u2014 Search Variants"
+    },
+    {
+      "id": "gnomad",
+      "ref": "custom:node_7693e98a",
+      "kind": "script",
+      "title": "gnomAD \u2014 Search Variant",
+      "label": "gnomAD \u2014 Search Variant",
+      "origin": "custom:node_7693e98a",
+      "language": "python",
+      "in": [
+        {
+          "id": "chrom",
+          "name": "chrom",
+          "dtype": "string",
+          "description": "Chromosome (e.g., \"1\")",
+          "role": "param"
+        },
+        {
+          "id": "pos",
+          "name": "pos",
+          "dtype": "int",
+          "description": "Position",
+          "role": "param"
+        },
+        {
+          "id": "ref",
+          "name": "ref",
+          "dtype": "string",
+          "description": "Reference allele",
+          "role": "param"
+        },
+        {
+          "id": "alt",
+          "name": "alt",
+          "dtype": "string",
+          "description": "Alternate allele",
+          "role": "param"
+        },
+        {
+          "id": "dataset",
+          "name": "dataset",
+          "dtype": "string",
+          "description": "gnomAD dataset (gnomad_r4, gnomad_r3, etc.)",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "bool",
+          "description": "Whether the query succeeded"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "Raw result payload from gnomAD.search_variant"
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "string",
+          "description": "Error message if the query failed"
+        }
+      ],
+      "params": {
+        "code": "def gnomad_search_variant(chrom='', pos=0, ref='', alt='', dataset='gnomad_r4'):\n    import json as _json\n    from app.routes.ai_chat_agent.bio_fetchers import execute_database_operation\n\n    kwargs = {}\n    kwargs[\"chrom\"] = chrom\n    kwargs[\"pos\"] = int(pos)\n    kwargs[\"ref\"] = ref\n    kwargs[\"alt\"] = alt\n    kwargs[\"dataset\"] = dataset\n\n    res = execute_database_operation(\"gnomad\", \"search_variant\", **kwargs)\n    result = {\n        \"success\": bool(res.get(\"success\")) if isinstance(res, dict) else False,\n        \"result\": res.get(\"result\", res) if isinstance(res, dict) else res,\n        \"error\": res.get(\"error\", \"\") if isinstance(res, dict) else \"unexpected result\",\n    }\n    print(_json.dumps(result, indent=2, default=str))\n    return result\n\n_kw = {k: globals()[k] for k in ('chrom', 'pos', 'ref', 'alt', 'dataset') if k in globals()}\n_res = gnomad_search_variant(**_kw)\nglobals().update(_res if isinstance(_res, dict) else {'result': _res})\n",
+        "function_name": "gnomad_search_variant",
+        "chrom": "11",
+        "pos": 5227002,
+        "ref": "A",
+        "alt": "T",
+        "dataset": "gnomad_r4"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 1200,
+        "y": 210
+      },
+      "desc": "gnomAD \u2014 Search Variant"
+    }
+  ],
+  "edges": [
+    {
+      "from": "rsid_in.value",
+      "to": "dbsnp.query"
+    },
+    {
+      "from": "dbsnp.result",
+      "to": "pick.result"
+    },
+    {
+      "from": "dbsnp.success",
+      "to": "pick.success"
+    },
+    {
+      "from": "pick.rsid",
+      "to": "clinvar.query"
+    }
+  ]
+}

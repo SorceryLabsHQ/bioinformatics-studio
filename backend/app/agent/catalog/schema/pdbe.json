@@ -1,0 +1,1 @@
+{"base_url": "https://www.ebi.ac.uk/pdbe/api", "endpoints": ["/pdb/entry/summary/{pdb_id}", "/pdb/entry/molecules/{pdb_id}", "/pdb/entry/residue_listing/{pdb_id}", "/pdb/entry/ligand_monomers/{pdb_id}"], "note": "PDBe — EBI's PDB mirror; entry ids are 4-char lowercase like 9cdz. /pdb/entry/molecules/{id} lists chains with sequences + UniProt mappings."}

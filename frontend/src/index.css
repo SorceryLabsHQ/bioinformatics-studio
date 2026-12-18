@@ -1,0 +1,633 @@
+/* Copyright 2026 Sorcery Labs, Inc.
+ * SPDX-License-Identifier: Apache-2.0 */
+
+@import url("https://kevintngo.github.io/looseleaf/fonts/kevin-sans.css");
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource/poppins/400.css";
+@import "@fontsource/poppins/500.css";
+@import "@fontsource/poppins/600.css";
+@import "@fontsource/poppins/700.css";
+@import "@fontsource/archivo/400.css";
+@import "@fontsource/archivo/500.css";
+@import "@fontsource/archivo/600.css";
+@import "@fontsource/archivo/700.css";
+@import "@fontsource/young-serif/400.css";
+@import "@fontsource-variable/geist";
+@import "@fontsource/courier-prime/400.css";
+@import "@fontsource/courier-prime/700.css";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/700.css";
+@import "@fontsource/caveat/400.css";
+@import "@fontsource/caveat/600.css";
+@import "@fontsource/caveat/700.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+    --font-heading: var(--font-sans);
+    /* UI font is Archivo — the editorial/Swiss grotesque is the base
+       style. Mono stays inside code/terminal surfaces only. Poppins
+       remains shippable as a font-picker option. */
+    --font-sans: 'Archivo', 'Geist Variable', sans-serif;
+    /* display face — the grotesque doubles as the heading face
+       (Young Serif stays imported for slide content, not UI chrome) */
+    --font-serif: 'Archivo', 'Geist Variable', sans-serif;
+    /* rem-based so the Appearance → Font size setting (root px) scales them */
+    --text-micro: 0.625rem;    /* 10px at default root */
+    --text-caption: 0.6875rem; /* 11px at default root */
+    --color-sidebar-ring: var(--sidebar-ring);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar: var(--sidebar);
+    --color-chart-5: var(--chart-5);
+    --color-chart-4: var(--chart-4);
+    --color-chart-3: var(--chart-3);
+    --color-chart-2: var(--chart-2);
+    --color-chart-1: var(--chart-1);
+    --color-ring: var(--ring);
+    --color-input: var(--input);
+    --color-border: var(--border);
+    --color-destructive: var(--destructive);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-accent: var(--accent);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-muted: var(--muted);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-secondary: var(--secondary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-primary: var(--primary);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-popover: var(--popover);
+    --color-card-foreground: var(--card-foreground);
+    --color-card: var(--card);
+    --color-foreground: var(--foreground);
+    --color-background: var(--background);
+    /* document surfaces (canvas, terminal) — skins may split this from
+     * --background so tinted chrome doesn't bleed into work areas */
+    --color-content: var(--content);
+    --radius-sm: calc(var(--radius) * 0.6);
+    --radius-md: calc(var(--radius) * 0.8);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) * 1.4);
+    --radius-2xl: calc(var(--radius) * 1.8);
+    --radius-3xl: calc(var(--radius) * 2.2);
+    --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.145 0 0);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.145 0 0);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.145 0 0);
+    --primary: oklch(0.205 0 0);
+    --primary-foreground: oklch(0.985 0 0);
+    --secondary: oklch(0.97 0 0);
+    --secondary-foreground: oklch(0.205 0 0);
+    --muted: oklch(0.97 0 0);
+    --muted-foreground: oklch(0.556 0 0);
+    /* accent is the keyboard-selection/hover fill — 0.97 on a white
+     * popover was a ~3% step, invisible in practice */
+    --accent: oklch(0.935 0 0);
+    --accent-foreground: oklch(0.205 0 0);
+    --destructive: oklch(0.577 0.245 27.325);
+    /* editorial hairlines — thin but VISIBLE rules; sections separate
+     * by line, not fill */
+    --border: oklch(0.85 0 0);
+    --input: oklch(0.85 0 0);
+    --ring: oklch(0.708 0 0);
+    --chart-1: oklch(0.87 0 0);
+    --chart-2: oklch(0.556 0 0);
+    --chart-3: oklch(0.439 0 0);
+    --chart-4: oklch(0.371 0 0);
+    --chart-5: oklch(0.269 0 0);
+    /* sharp corners — the editorial signature */
+    --radius: 0.15rem;
+    --sidebar: oklch(0.985 0 0);
+    --sidebar-foreground: oklch(0.145 0 0);
+    --sidebar-primary: oklch(0.205 0 0);
+    --sidebar-primary-foreground: oklch(0.985 0 0);
+    --sidebar-accent: oklch(0.935 0 0);
+    --sidebar-accent-foreground: oklch(0.205 0 0);
+    --sidebar-border: oklch(0.922 0 0);
+    --sidebar-ring: oklch(0.708 0 0);
+    --content: var(--background);
+
+    /* Canvas dtype accents — port dots, edge strokes, minimap nodes.
+     * Same hue family per dtype in both modes; light mode takes the
+     * deeper step so the color survives on white, dark mode the
+     * brighter step on near-black. Consumed as var() — see dtypes.ts */
+    --dtype-any: #71717a;
+    --dtype-string: #64748b;
+    --dtype-int: #2563eb;
+    --dtype-float: #0284c7;
+    --dtype-bool: #d97706;
+    --dtype-list: #ea580c;
+    --dtype-dict: #b45309;
+    --dtype-table: #059669;
+    --dtype-figure: #7c3aed;
+    --dtype-html: #db2777;
+    --dtype-artifact: #737373;
+    --dtype-file: #a16207;
+    --dtype-file-fasta: #65a30d;
+    --dtype-file-fastq: #4d7c0f;
+    --dtype-file-bam: #c2410c;
+    --dtype-file-sam: #ea580c;
+    --dtype-file-bed: #78716c;
+    --dtype-file-bedpe: #b45309;
+    --dtype-file-gtf: #16a34a;
+    --dtype-file-gff: #15803d;
+    --dtype-file-vcf: #0d9488;
+    --dtype-file-cooler: #c026d3;
+    --dtype-file-bigwig: #9333ea;
+    --dtype-file-h5ad: #047857;
+    --dtype-file-pdb: #dc2626;
+    --dtype-file-sdf: #e11d48;
+    --dtype-structure: #e11d48;
+    --dtype-track: #0f766e;
+    --dtype-blueprint: #2563eb;
+    --dtype-molecule: #059669;
+    --dtype-score: #d97706;
+}
+
+.dark {
+    /* Elevation ladder — flat near-black everything reads as dated.
+     * Three distinct neutral levels so surfaces separate by lightness
+     * alone (the Linear/Raycast pattern), still fully monochrome:
+     *   0.145  base       — editor/canvas, the deepest surface
+     *   0.185  chrome      — activity bar, side panels, tab bar
+     *   0.245  raised      — popovers, hover fills, muted chips
+     * Borders go from a stark 10% hairline to a soft 7% separator. */
+    --background: oklch(0.145 0 0);
+    --foreground: oklch(0.985 0 0);
+    --card: oklch(0.185 0 0);
+    --card-foreground: oklch(0.985 0 0);
+    --popover: oklch(0.245 0 0);
+    --popover-foreground: oklch(0.985 0 0);
+    --primary: oklch(0.922 0 0);
+    --primary-foreground: oklch(0.205 0 0);
+    --secondary: oklch(0.245 0 0);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.245 0 0);
+    --muted-foreground: oklch(0.65 0 0);
+    /* accent was IDENTICAL to --popover/--muted — selection and hover
+     * renders literally invisible on the surfaces it sits on */
+    --accent: oklch(0.32 0 0);
+    --accent-foreground: oklch(0.985 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 14%);
+    --ring: oklch(0.62 0 0);
+    --chart-1: oklch(0.87 0 0);
+    --chart-2: oklch(0.556 0 0);
+    --chart-3: oklch(0.439 0 0);
+    --chart-4: oklch(0.371 0 0);
+    --chart-5: oklch(0.269 0 0);
+    --sidebar: oklch(0.185 0 0);
+    --sidebar-foreground: oklch(0.985 0 0);
+    --sidebar-primary: oklch(0.488 0.243 264.376);
+    --sidebar-primary-foreground: oklch(0.985 0 0);
+    --sidebar-accent: oklch(0.32 0 0);
+    --sidebar-accent-foreground: oklch(0.985 0 0);
+    --sidebar-border: oklch(1 0 0 / 7%);
+    --sidebar-ring: oklch(0.62 0 0);
+
+    --dtype-any: #a1a1aa;
+    --dtype-string: #94a3b8;
+    --dtype-int: #60a5fa;
+    --dtype-float: #38bdf8;
+    --dtype-bool: #fbbf24;
+    --dtype-list: #fb923c;
+    --dtype-dict: #d6a37a;
+    --dtype-table: #34d399;
+    --dtype-figure: #c4b5fd;
+    --dtype-html: #f472b6;
+    --dtype-artifact: #a3a3a3;
+    --dtype-file: #eab308;
+    --dtype-file-fasta: #a3e635;
+    --dtype-file-fastq: #84cc16;
+    --dtype-file-bam: #f97316;
+    --dtype-file-sam: #fdba74;
+    --dtype-file-bed: #a3a380;
+    --dtype-file-bedpe: #d97706;
+    --dtype-file-gtf: #4ade80;
+    --dtype-file-gff: #86efac;
+    --dtype-file-vcf: #2dd4bf;
+    --dtype-file-cooler: #e879f9;
+    --dtype-file-bigwig: #c084fc;
+    --dtype-file-h5ad: #10b981;
+    --dtype-file-pdb: #f87171;
+    --dtype-file-sdf: #fb7185;
+    --dtype-structure: #fb7185;
+    --dtype-track: #2dd4bf;
+    --dtype-blueprint: #60a5fa;
+    --dtype-molecule: #34d399;
+    --dtype-score: #fbbf24;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    }
+  body {
+    @apply bg-background text-foreground;
+    }
+  html {
+    @apply font-sans;
+    }
+}
+
+/* ---- Editorial base chrome ---------------------------------------------
+ * The Swiss/editorial look IS the default style — the token half lives in
+ * :root/.dark above (sharp radius, visible hairlines, Archivo). These
+ * rules carry the non-token half: tight-tracked headings, flat surfaces,
+ * inverted selection. Unlayered so they beat @layer utilities, the same
+ * trick the opt-in skins below use; .theme-neo/.theme-ll selectors are
+ * more specific and still win where they overlap.
+ */
+h1,
+h2,
+h3,
+h4,
+.font-serif,
+.font-heading {
+    letter-spacing: -0.02em;
+}
+h1,
+h2,
+h3 { font-weight: 700; }
+/* flat surfaces — separation comes back through the hairline border
+ * every popover/card already carries */
+.shadow-2xs,
+.shadow-xs,
+.shadow-sm,
+.shadow,
+.shadow-md,
+.shadow-lg,
+.shadow-xl,
+.shadow-2xl { box-shadow: none; }
+/* inverted-block selection, the print/editorial touch */
+::selection {
+    background: var(--foreground);
+    color: var(--background);
+}
+
+/* chat composer — contentEditable so @mentions render as inline badges
+ * (a tiptap-style Mention affordance; same idea, zero deps). */
+.mention-input {
+  outline: none;
+  overflow-wrap: break-word;
+}
+.mention-input[data-empty="true"]::before {
+  content: attr(data-placeholder);
+  color: var(--muted-foreground);
+  pointer-events: none;
+  position: absolute;
+}
+.mention-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 18px;
+  padding: 0 6px;
+  margin: 0 1px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in oklab, var(--primary) 30%, transparent);
+  background: color-mix(in oklab, var(--primary) 10%, transparent);
+  color: var(--primary);
+  font-size: var(--text-caption);
+  font-weight: 500;
+  line-height: 1;
+  vertical-align: text-bottom;
+  cursor: default;
+  user-select: none;
+  white-space: nowrap;
+}
+.mention-chip::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: currentColor;
+  flex-shrink: 0;
+}
+.mention-chip[data-type="database"] {
+  color: var(--chart-2);
+  border-color: color-mix(in oklab, var(--chart-2) 30%, transparent);
+  background: color-mix(in oklab, var(--chart-2) 10%, transparent);
+}
+.mention-chip[data-type="agent"] {
+  color: var(--chart-3);
+  border-color: color-mix(in oklab, var(--chart-3) 30%, transparent);
+  background: color-mix(in oklab, var(--chart-3) 10%, transparent);
+}
+.mention-chip[data-type="file"],
+.mention-chip[data-type="connector"] {
+  color: var(--muted-foreground);
+  border-color: var(--border);
+  background: var(--muted);
+}
+/* thin-strip scroll regions (tab bars) — scroll but never show a bar */
+.scrollbar-hide {
+  scrollbar-width: none;
+}
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+/* app-wide slim scrollbars — the native ~12px bars eat the dense
+ * side panels; 6px keeps the affordance without the bulk */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--muted-foreground);
+}
+/* firefox ignores the webkit pseudo-elements — `thin` is its slim
+ * option; color it to match */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+/* sonner keys its hardcoded description color off its OWN theme attr —
+ * pin it to the app token so toasts can never diverge from the theme */
+[data-sonner-toaster] [data-sonner-toast][data-styled] [data-description] {
+  color: var(--muted-foreground);
+}
+
+/* ---- UI styles (skins) ----------------------------------------------------
+ * Opt-in skins applied as .theme-<id> on <html> via appearance.uiStyle.
+ * The DEFAULT (no class) is the editorial look — grotesque type, sharp
+ * corners, hairlines, flat surfaces — baked into :root/.dark and the
+ * unlayered base rules above. "neo" maps the neobrutalism blue palette
+ * (neobrutalism.dev) onto the standard shadcn tokens: signature black
+ * borders, hard offset shadows, blue primary. Rules are unlayered so
+ * they beat @layer utilities no matter the specificity.
+ */
+.theme-neo {
+    /* surfaces stay THEME surfaces — the skin lives in borders, hard
+     * shadows, and the blue accent palette, not a tinted page */
+    --background: oklch(1 0 0);
+    --foreground: hsl(0 0% 0%);
+    --card: hsl(0 0% 100%);
+    --card-foreground: hsl(0 0% 0%);
+    --popover: hsl(0 0% 100%);
+    --popover-foreground: hsl(0 0% 0%);
+    --primary: hsl(217 100% 66%);
+    --primary-foreground: hsl(0 0% 0%);
+    /* tinted surfaces derive from --primary, so the Appearance accent
+     * picker re-skins the whole style — "auto" falls back to the
+     * signature blue above */
+    --secondary: color-mix(in oklab, var(--primary) 14%, white);
+    --secondary-foreground: hsl(0 0% 0%);
+    --muted: color-mix(in oklab, var(--primary) 10%, white);
+    --muted-foreground: color-mix(in oklab, var(--primary) 45%, black);
+    --accent: color-mix(in oklab, var(--primary) 18%, white);
+    --accent-foreground: hsl(0 0% 0%);
+    --destructive: hsl(0 84% 60%);
+    --border: hsl(0 0% 0%);
+    --input: hsl(0 0% 0%);
+    --ring: var(--primary);
+    --chart-1: #5294ff;
+    --chart-2: #ff4d50;
+    --chart-3: #facc00;
+    --chart-4: #05e17a;
+    --chart-5: #7a83ff;
+    --radius: 0.3rem;
+    --sidebar: color-mix(in oklab, var(--primary) 9%, white);
+    --sidebar-foreground: hsl(0 0% 0%);
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: hsl(0 0% 0%);
+    --sidebar-accent: color-mix(in oklab, var(--primary) 18%, white);
+    --sidebar-accent-foreground: hsl(0 0% 0%);
+    --sidebar-border: hsl(0 0% 0%);
+    --sidebar-ring: var(--primary);
+}
+.theme-neo.dark {
+    /* same deal in dark — the standard dark elevation ladder, neo only
+     * in the black edges, hard shadows, and blue accent */
+    --background: oklch(0.145 0 0);
+    --foreground: oklch(0.985 0 0);
+    /* surfaces sit a notch above default dark so the signature BLACK
+     * edges and offset shadows stay readable (classic neo dark keeps
+     * black borders — separation comes from surface lightness) */
+    --card: oklch(0.21 0 0);
+    --card-foreground: oklch(0.985 0 0);
+    --popover: oklch(0.27 0 0);
+    --popover-foreground: oklch(0.985 0 0);
+    --primary: hsl(217 100% 66%);
+    --primary-foreground: hsl(0 0% 0%);
+    /* dark-mode signature: black edges + hard offset blocks — surfaces
+     * above are lifted so they stay visible. Deeper accent tints keep
+     * the skin distinct from default dark. */
+    --secondary: color-mix(in oklab, var(--primary) 20%, var(--card));
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: color-mix(in oklab, var(--primary) 15%, var(--card));
+    --muted-foreground: color-mix(in oklab, var(--primary) 30%, oklch(0.72 0 0));
+    --accent: color-mix(in oklab, var(--primary) 35%, var(--card));
+    --accent-foreground: oklch(0.985 0 0);
+    --destructive: hsl(0 72% 55%);
+    --border: hsl(0 0% 0%);
+    --input: hsl(0 0% 0%);
+    --ring: var(--primary);
+    --sidebar: color-mix(in oklab, var(--primary) 10%, oklch(0.185 0 0));
+    --sidebar-foreground: oklch(0.985 0 0);
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: hsl(0 0% 0%);
+    --sidebar-accent: color-mix(in oklab, var(--primary) 28%, var(--sidebar));
+    --sidebar-accent-foreground: oklch(0.985 0 0);
+    --sidebar-border: hsl(0 0% 0%);
+    --sidebar-ring: var(--primary);
+}
+/* 1px hairlines → 2px — explicit widths (.border-0/.border-2/…) keep
+ * theirs since they don't carry the bare .border-* classes */
+.theme-neo .border { border-width: 2px; }
+.theme-neo .border-t { border-top-width: 2px; }
+.theme-neo .border-b { border-bottom-width: 2px; }
+.theme-neo .border-l { border-left-width: 2px; }
+.theme-neo .border-r { border-right-width: 2px; }
+.theme-neo .border-x { border-inline-width: 2px; }
+.theme-neo .border-y { border-block-width: 2px; }
+/* soft shadows → hard offset blocks (the shadow utilities compose
+ * --tw-shadow internally, so box-shadow is overridden directly) */
+.theme-neo .shadow-2xs,
+.theme-neo .shadow-xs,
+.theme-neo .shadow-sm { box-shadow: 2px 2px 0 0 var(--border); }
+.theme-neo .shadow,
+.theme-neo .shadow-md { box-shadow: 4px 4px 0 0 var(--border); }
+.theme-neo .shadow-lg { box-shadow: 6px 6px 0 0 var(--border); }
+.theme-neo .shadow-xl { box-shadow: 8px 8px 0 0 var(--border); }
+.theme-neo .shadow-2xl { box-shadow: 10px 10px 0 0 var(--border); }
+.theme-neo .shadow-none { box-shadow: none; }
+/* selection wears the skin's accent, not the base inverted block */
+.theme-neo ::selection {
+    background: var(--primary);
+    color: var(--primary-foreground);
+}
+/* preset's type ramp */
+.theme-neo body { font-weight: 500; }
+.theme-neo h1,
+.theme-neo h2,
+.theme-neo h3,
+.theme-neo h4,
+.theme-neo h5,
+.theme-neo h6 { font-weight: 700; }
+/* canvas nodes + palette tiles — the skin's signature applied to the
+ * graph itself: solid edges, hard offset blocks, and the selection
+ * state gets a matching accent block instead of a soft ring */
+.theme-neo .sorcery-node-card {
+    border-color: var(--border);
+    border-radius: var(--radius);
+    box-shadow: 4px 4px 0 0 var(--border);
+}
+.theme-neo .sorcery-node-card.border-primary {
+    border-color: var(--primary);
+    box-shadow: 4px 4px 0 0 var(--primary);
+}
+/* washed-out fractional borders go solid inside node chrome */
+.theme-neo .sorcery-node-card .border-border\/60 {
+    border-color: var(--border);
+}
+.theme-neo .neo-node-tile {
+    /* inline dtype-tinted borderColor needs the override */
+    border-color: var(--border) !important;
+    box-shadow: 2px 2px 0 0 var(--border);
+}
+.theme-neo .neo-node-tile:hover {
+    box-shadow: 4px 4px 0 0 var(--border);
+}
+/* inside a node the 2px bump is too loud — the signature lives on the
+ * card edge + shadow; param chips, inputs, and dividers stay hairline */
+.theme-neo .sorcery-node-card .border { border-width: 1px; }
+.theme-neo .sorcery-node-card .border-t { border-top-width: 1px; }
+.theme-neo .sorcery-node-card .border-b { border-bottom-width: 1px; }
+.theme-neo .sorcery-node-card .border-l { border-left-width: 1px; }
+.theme-neo .sorcery-node-card .border-r { border-right-width: 1px; }
+.theme-neo .sorcery-node-card .border-x { border-inline-width: 1px; }
+.theme-neo .sorcery-node-card .border-y { border-block-width: 1px; }
+/* light mode inside nodes: 1px is back but pure-black hairlines still
+ * read harsh on white — soften inner borders to a 35% gray while the
+ * card's own 2px edge + hard shadow keep the signature. Inline dtype
+ * tints (port chips, tiles) are unaffected — identity color stays. */
+.theme-neo:not(.dark) .sorcery-node-card :where(
+  .border, .border-t, .border-b, .border-l, .border-r, .border-x, .border-y
+) {
+    border-color: color-mix(in oklab, var(--border) 35%, transparent);
+}
+
+/* ---- Looseleaf (kevintngo.github.io/looseleaf) ----------------------
+ * The Notebook palette mapped onto shadcn tokens — green desk, paper
+ * surfaces, terracotta marker primary, highlighter hovers, pencil
+ * hairlines — plus Kevin Sans handwriting and a linen desk texture.
+ * (Tokens + CSS only: their drawn-component engine stays upstream.) */
+.theme-ll {
+    /* paper is the work surface — the desk green was too loud as app
+     * chrome (the same lesson as neo's tinted background) */
+    --background: #f8f5ee;
+    --content: #f8f5ee;                    /* paper */
+    --foreground: #2a2420;                 /* ink */
+    --card: #f8f5ee;
+    --card-foreground: #2a2420;
+    --popover: #fbf8f1;                    /* slip */
+    --popover-foreground: #2a2420;
+    --primary: #df6b3c;                    /* marker */
+    --primary-foreground: #2a2420;
+    --secondary: color-mix(in srgb, #f8dc4c 35%, #f8f5ee);
+    --secondary-foreground: #2a2420;
+    --muted: #ece6da;                      /* paper shade */
+    --muted-foreground: #4a433c;
+    --accent: color-mix(in srgb, #f8dc4c 62%, #f8f5ee);  /* highlighter */
+    --accent-foreground: #2a2420;
+    --destructive: #c2412d;
+    --border: #8e887f;                     /* pencil mark */
+    --input: #8e887f;
+    --ring: #2c4f9e;                       /* ink-you */
+    --chart-1: #df6b3c;
+    --chart-2: #2c4f9e;
+    --chart-3: #3b7a4b;
+    --chart-4: #a87f0c;
+    --chart-5: #8f6fd6;
+    --radius: 3px;
+    --sidebar: #f8f2de;                    /* legal pad */
+    --sidebar-foreground: #2a2420;
+    --sidebar-primary: #df6b3c;
+    --sidebar-primary-foreground: #2a2420;
+    --sidebar-accent: color-mix(in srgb, #f8dc4c 40%, #f8f2de);
+    --sidebar-accent-foreground: #2a2420;
+    --sidebar-border: #b2c3dc;             /* pad rule */
+    --sidebar-ring: #2c4f9e;
+}
+.theme-ll.dark {
+    --background: #2a2620;
+    --content: #2a2620;
+    --foreground: #ece4d6;
+    --card: #2a2620;
+    --card-foreground: #ece4d6;
+    --popover: #332d26;
+    --popover-foreground: #ece4d6;
+    --primary: #df6b3c;
+    --primary-foreground: #2a2420;
+    --secondary: color-mix(in srgb, #f8dc4c 12%, #2a2620);
+    --secondary-foreground: #ece4d6;
+    --muted: #352f28;
+    --muted-foreground: #a89f92;
+    --accent: color-mix(in srgb, #f8dc4c 25%, #2a2620);
+    --accent-foreground: #ece4d6;
+    --destructive: #c2412d;
+    --border: #7a7268;
+    --input: #7a7268;
+    --ring: #7ea0e8;
+    --sidebar: #262219;
+    --sidebar-foreground: #ece4d6;
+    --sidebar-primary: #df6b3c;
+    --sidebar-primary-foreground: #2a2420;
+    --sidebar-accent: color-mix(in srgb, #f8dc4c 18%, #262219);
+    --sidebar-accent-foreground: #ece4d6;
+    --sidebar-border: #4a4438;
+    --sidebar-ring: #7ea0e8;
+}
+/* handwriting + paper feel — the family comes from --font-sans so the
+ * Appearance font pick governs (the "hand" entry is this skin's
+ * default; Kevin Sans stays in the stack for anyone who has it) */
+.theme-ll body {
+    font-family: var(--font-sans);
+    /* faint linen weave on the desk */
+    background-image:
+        repeating-linear-gradient(0deg, rgba(255,255,255,0.04) 0 1px, transparent 1px 3px),
+        repeating-linear-gradient(90deg, rgba(0,0,0,0.04) 0 1px, transparent 1px 3px);
+}
+.theme-ll h1,
+.theme-ll h2,
+.theme-ll h3,
+.theme-ll .font-serif {
+    font-family: var(--font-sans);
+}
+/* felt-tip weight — 1px hairlines go to the 1.5px stroke */
+.theme-ll .border { border-width: 1.5px; }
+.theme-ll .border-t { border-top-width: 1.5px; }
+.theme-ll .border-b { border-bottom-width: 1.5px; }
+.theme-ll .border-l { border-left-width: 1.5px; }
+.theme-ll .border-r { border-right-width: 1.5px; }
+.theme-ll .border-x { border-inline-width: 1.5px; }
+.theme-ll .border-y { border-block-width: 1.5px; }
+/* highlighter stroke, not the inverted block */
+.theme-ll ::selection {
+    background: color-mix(in srgb, #f8dc4c 65%, transparent);
+    color: var(--foreground);
+}
+
+

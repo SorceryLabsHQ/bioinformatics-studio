@@ -1,0 +1,209 @@
+{
+  "uniprot": { "category": "Protein", "description": "Protein sequences, annotations, and cross-references", "operations": {
+      "search": { "params": ["query", "size", "organism"], "desc": "Search UniProt for proteins matching a query." },
+      "get_entry": { "params": ["accession"], "desc": "Get a single UniProt entry by accession (e.g., P04637)." },
+      "search_by_gene": { "params": ["gene_symbol", "organism"], "desc": "Search UniProt for a gene symbol." },
+      "map_ids": { "params": ["ids", "from_db", "to_db"], "desc": "Map IDs from one database to another using UniProt's ID mapping service." },
+      "get_sequences": { "params": ["accessions"], "desc": "Get FASTA sequences for a list of UniProt accessions." }
+  } },
+  "ensembl": { "category": "Genomic", "description": "Genome annotations, sequences, variant effect prediction", "operations": {
+      "lookup_id": { "params": ["ensembl_id", "expand"], "desc": "Look up an Ensembl stable ID (gene, transcript, protein)." },
+      "lookup_symbol": { "params": ["species", "symbol", "expand"], "desc": "Look up a gene by symbol in Ensembl." },
+      "get_sequence": { "params": ["ensembl_id", "seq_type"], "desc": "Get sequence for an Ensembl ID." },
+      "get_homology": { "params": ["ensembl_id", "species"], "desc": "Get homologs for an Ensembl gene ID." },
+      "vep_hgvs": { "params": ["hgvs_notation"], "desc": "Run Variant Effect Predictor on HGVS notation." },
+      "vep_region": { "params": ["region", "allele"], "desc": "Run VEP on a genomic region." },
+      "get_phenotype": { "params": ["ensembl_id"], "desc": "Get phenotype annotations for a gene." },
+      "get_xrefs": { "params": ["ensembl_id"], "desc": "Get cross-references for an Ensembl ID (links to other databases)." }
+  } },
+  "pubmed": { "category": "Literature", "description": "Biomedical literature search and retrieval", "operations": {
+      "search": { "params": ["query", "max_results"], "desc": "Search PubMed for papers." },
+      "fetch_details": { "params": ["pmids"], "desc": "Fetch full details (title, authors, abstract) for PubMed IDs." },
+      "get_summaries": { "params": ["pmids"], "desc": "Get document summaries for PubMed IDs." }
+  } },
+  "ncbi_gene": { "category": "Genomic", "description": "NCBI Gene database — gene records and metadata", "operations": {
+      "search": { "params": ["query", "max_results"], "desc": "Search NCBI Gene database." },
+      "fetch": { "params": ["gene_ids"], "desc": "Fetch gene records by NCBI Gene ID." }
+  } },
+  "geo": { "category": "Expression", "description": "Gene Expression Omnibus — expression datasets", "operations": {
+      "search": { "params": ["query", "max_results"], "desc": "Search NCBI GEO (Gene Expression Omnibus)." },
+      "get_summaries": { "params": ["gds_ids"], "desc": "Get GEO dataset summaries." }
+  } },
+  "dbsnp": { "category": "Genomic", "description": "Single Nucleotide Polymorphisms database", "operations": {
+      "search": { "params": ["query", "max_results"], "desc": "Search dbSNP for variants." }
+  } },
+  "clinvar": { "category": "Clinical", "description": "Clinical variant interpretations and pathogenicity", "operations": {
+      "search_variants": { "params": ["query", "limit"], "desc": "Search ClinVar for variants." },
+      "search_by_gene": { "params": ["gene_symbol", "limit"], "desc": "Search ClinVar for variants in a specific gene." },
+      "search_by_condition": { "params": ["condition", "limit"], "desc": "Search ClinVar for variants associated with a condition." },
+      "ncbi_search": { "params": ["query", "max_results"], "desc": "Search ClinVar via NCBI." },
+      "ncbi_fetch": { "params": ["clinvar_ids"], "desc": "Fetch ClinVar records by ID." }
+  } },
+  "kegg": { "category": "Pathway", "description": "Pathways, genes, compounds, and drug interactions", "operations": {
+      "list": { "params": ["database", "organism"], "desc": "List entries in a KEGG database." },
+      "find": { "params": ["database", "query"], "desc": "Find entries in KEGG database matching a query." },
+      "get": { "params": ["entry_id"], "desc": "Get a KEGG entry by ID (e.g., \"hsa00010\" for glycolysis pathway)." },
+      "link": { "params": ["target", "source"], "desc": "Find cross-references between KEGG databases." },
+      "conv": { "params": ["target", "source"], "desc": "Convert IDs between KEGG databases." }
+  } },
+  "chembl": { "category": "Chemical", "description": "Drug-like molecules and bioactivity data", "operations": {
+      "get_molecule": { "params": ["chembl_id"], "desc": "Get a molecule from ChEMBL by ID (e.g., \"CHEMBL25\")." },
+      "search_molecules": { "params": ["query", "limit"], "desc": "Search ChEMBL molecules." },
+      "get_target": { "params": ["chembl_id"], "desc": "Get a target from ChEMBL by ID." },
+      "get_activities_for_target": { "params": ["target_chembl_id", "limit"], "desc": "Get activities (bioassay results) for a target." },
+      "get_approved_drugs": { "params": ["limit"], "desc": "Get approved drugs from ChEMBL." }
+  } },
+  "pubchem": { "category": "Chemical", "description": "Chemical compounds, properties, and pharmacology", "operations": {
+      "get_compound": { "params": ["cid"], "desc": "Get a compound from PubChem by CID." },
+      "search_by_name": { "params": ["name"], "desc": "Search PubChem by compound name." },
+      "get_properties": { "params": ["cids", "properties"], "desc": "Get specific properties for PubChem compounds." },
+      "get_synonyms": { "params": ["cid"], "desc": "Get synonyms for a PubChem compound." },
+      "get_description": { "params": ["cid"], "desc": "Get descriptions for a PubChem compound." }
+  } },
+  "hgnc": { "category": "Annotation", "description": "Gene nomenclature and ID resolution", "operations": {
+      "fetch_by_symbol": { "params": ["symbol"], "desc": "Fetch HGNC gene info by approved symbol (e.g., \"TP53\")." },
+      "fetch_by_id": { "params": ["hgnc_id"], "desc": "Fetch HGNC gene info by HGNC ID (e.g., \"HGNC:11998\")." },
+      "search": { "params": ["query", "max_results"], "desc": "Search HGNC for genes." }
+  } },
+  "quickgo": { "category": "Annotation", "description": "Gene Ontology terms and annotations", "operations": {
+      "search_terms": { "params": ["query", "limit"], "desc": "Search GO terms." },
+      "get_term": { "params": ["go_id"], "desc": "Get a GO term by ID (e.g., \"GO:0006915\")." },
+      "get_ancestors": { "params": ["go_id"], "desc": "Get ancestors of a GO term." },
+      "search_annotations": { "params": ["gene_product", "limit"], "desc": "Search GO annotations for a gene product." }
+  } },
+  "hpa": { "category": "Protein", "description": "Human Protein Atlas — tissue expression and pathology", "operations": {
+      "get_gene": { "params": ["gene_symbol"], "desc": "Get Human Protein Atlas data for a gene." },
+      "get_tissue_expression": { "params": ["gene_symbol"], "desc": "Get tissue expression data from Human Protein Atlas." }
+  } },
+  "fda": { "category": "Clinical", "description": "FDA drug adverse events, labels, and enforcement", "operations": {
+      "drug_events": { "params": ["query", "limit"], "desc": "Search FDA adverse drug event reports." },
+      "drug_labels": { "params": ["query", "limit"], "desc": "Search FDA drug labels." },
+      "search": { "params": ["endpoint", "query", "limit"], "desc": "Search FDA API." }
+  } },
+  "enrichr": { "category": "Analysis", "description": "Gene set enrichment analysis (GO, KEGG, Reactome, WikiPathways)", "operations": {
+      "get_libraries": { "params": [], "desc": "Get list of available Enrichr libraries." },
+      "enrich": { "params": ["gene_list", "library"], "desc": "Submit a gene list and get enrichment results in one call." }
+  } },
+  "reactome": { "category": "Pathway", "description": "Biological pathway analysis and enrichment", "operations": {
+      "analyze": { "params": ["identifiers", "species"], "desc": "Analyze a list of identifiers (UniProt, Ensembl, etc.) for pathway enrichment." },
+      "get_pathways_top": { "params": ["species"], "desc": "Get top-level pathways for a species." },
+      "get_species": { "params": [], "desc": "Get list of species in Reactome." }
+  } },
+  "stringdb": { "category": "Pathway", "description": "Protein-protein interaction networks", "operations": {
+      "get_interactions": { "params": ["identifiers", "species", "score_threshold"], "desc": "Get protein-protein interactions from STRING." },
+      "get_partners": { "params": ["identifier", "species", "limit"], "desc": "Get interaction partners for a protein from STRING." },
+      "get_functional_enrichment": { "params": ["identifiers", "species"], "desc": "Get functional enrichment from STRING." }
+  } },
+  "cbioportal": { "category": "Clinical", "description": "Cancer genomics studies and clinical data", "operations": {
+      "get_studies": { "params": ["limit"], "desc": "Get list of cBioPortal studies." },
+      "get_molecular_profiles": { "params": ["study_id"], "desc": "Get molecular profiles for a cBioPortal study." },
+      "get_clinical_data": { "params": ["study_id", "limit"], "desc": "Get clinical data for a cBioPortal study." }
+  } },
+  "gnomad": { "category": "Genomic", "description": "Population allele frequencies and variant constraints", "operations": {
+      "search_variant": { "params": ["chrom", "pos", "ref", "alt", "dataset"], "desc": "Search gnomAD for a specific variant." },
+      "get_gene_coverage": { "params": ["gene_symbol", "dataset"], "desc": "Get gnomAD coverage for a gene." }
+  } },
+  "gwas_catalog": { "category": "Genomic", "description": "GWAS trait associations and SNP-phenotype links", "operations": {
+      "search": { "params": ["query", "limit"], "desc": "Search GWAS Catalog for trait associations." },
+      "get_by_gene": { "params": ["gene_symbol", "limit"], "desc": "Get GWAS associations for a gene." },
+      "get_by_trait": { "params": ["trait", "limit"], "desc": "Get GWAS associations for a trait/disease." }
+  } },
+  "alphafold": { "category": "Protein", "description": "Protein structure predictions from AlphaFold", "operations": {
+      "get_prediction": { "params": ["uniprot_id"], "desc": "Get AlphaFold structure prediction for a UniProt entry." }
+  } },
+  "pdb": { "category": "Protein", "description": "3D macromolecular structures from PDB", "operations": {
+      "search": { "params": ["query", "limit"], "desc": "Search RCSB PDB for structures." },
+      "get_entry": { "params": ["pdb_id"], "desc": "Get PDB entry details by ID (e.g., \"4HHB\")." }
+  } },
+  "disease_ontology": { "category": "Annotation", "description": "Disease ontology terms and cross-references", "operations": {
+      "search": { "params": ["query", "limit"], "desc": "Search Disease Ontology for terms." },
+      "get_term": { "params": ["doid"], "desc": "Get a Disease Ontology term by ID (e.g., \"DOID:1612\" for breast cancer)." }
+  } },
+  "opentarget": { "category": "Clinical", "description": "Target-disease associations for drug discovery", "operations": {
+      "search_targets": { "params": ["query", "limit"], "desc": "Search OpenTargets for disease/drug targets." },
+      "get_associations": { "params": ["target_id", "disease_id"], "desc": "Get target-disease associations from OpenTargets." }
+  } },
+  "clinicaltrials": { "category": "Clinical", "description": "Clinical trial registry and study data", "operations": {
+      "search": { "params": ["query", "max_results"], "desc": "Search ClinicalTrials.gov for clinical trials." }
+  } },
+  "interpro": { "category": "Protein", "description": "Protein domain and feature predictions", "operations": {
+      "search_entry": { "params": ["accession", "search_text", "source", "entry_type", "max_results"], "desc": "Search InterPro entries by accession, text, source, or type." },
+      "get_entry": { "params": ["accession"], "desc": "Get a specific InterPro entry by accession (e.g., IPR023411)." },
+      "search_protein": { "params": ["uniprot_id", "search_text", "max_results"], "desc": "Search InterPro protein entries." }
+  } },
+  "ucsc": { "category": "Genomic", "description": "UCSC Genome Browser — genomes, tracks, sequences", "operations": {
+      "list_genomes": { "params": [], "desc": "List available UCSC genomes." },
+      "list_chromosomes": { "params": ["genome"], "desc": "List chromosomes for a UCSC genome." },
+      "list_tracks": { "params": ["genome"], "desc": "List tracks for a UCSC genome." },
+      "get_sequence": { "params": ["genome", "chrom", "start", "end"], "desc": "Get DNA sequence for a genomic region from UCSC." }
+  } },
+  "jaspar": { "category": "Annotation", "description": "Transcription factor binding profiles", "operations": {
+      "search_matrices": { "params": ["tax_group", "collection", "name", "max_results"], "desc": "Search JASPAR transcription factor binding profile matrices." },
+      "get_matrix": { "params": ["matrix_id"], "desc": "Get a specific JASPAR matrix by ID (e.g., MA0002.2)." },
+      "get_tffms": { "params": ["tax_id"], "desc": "Get transcription factor flexible models for a species." }
+  } },
+  "worms": { "category": "Other", "description": "World Register of Marine Species", "operations": {
+      "search_species": { "params": ["scientificname", "commonname", "max_results"], "desc": "Search WoRMS (World Register of Marine Species) by name." },
+      "get_record": { "params": ["aphia_id"], "desc": "Get a WoRMS record by AphiaID." },
+      "get_synonyms": { "params": ["aphia_id"], "desc": "Get synonyms for a WoRMS record." },
+      "get_vernacular": { "params": ["aphia_id"], "desc": "Get vernacular (common) names for a WoRMS record." }
+  } },
+  "paleobiology": { "category": "Other", "description": "Paleobiology Database — fossil occurrence records", "operations": {
+      "search_occurrences": { "params": ["scientificname", "taxon_name", "max_results"], "desc": "Search the Paleobiology Database for occurrence records." },
+      "search_taxa": { "params": ["taxon_name", "max_results"], "desc": "Search the Paleobiology Database for taxa." },
+      "get_single_occurrence": { "params": ["occurrence_id"], "desc": "Get a single occurrence from the Paleobiology Database." }
+  } },
+  "monarch": { "category": "Annotation", "description": "Phenotype-genotype associations", "operations": {
+      "search": { "params": ["query", "category", "max_results"], "desc": "Search the Monarch Initiative API for entities (genes, diseases, phenotypes)." },
+      "get_entity": { "params": ["entity_id"], "desc": "Get entity details from Monarch (e.g., MONDO:0007947, HGNC:1100)." },
+      "get_associations": { "params": ["entity_id", "category", "max_results"], "desc": "Get associations for an entity from Monarch." }
+  } },
+  "regulomedb": { "category": "Annotation", "description": "Functional regulatory elements for variants", "operations": {
+      "search_region": { "params": ["region", "genome"], "desc": "Query RegulomeDB for regulatory elements at a genomic region or rsID." }
+  } },
+  "pride": { "category": "Protein", "description": "Proteomics data repository", "operations": {
+      "search_projects": { "params": ["keyword", "species", "tissue", "disease", "max_results"], "desc": "Search PRIDE proteomics projects." },
+      "get_project": { "params": ["accession"], "desc": "Get a specific PRIDE project by accession." },
+      "search_files": { "params": ["project_accession", "max_results"], "desc": "Search PRIDE files, optionally filtered by project." }
+  } },
+  "gtopdb": { "category": "Chemical", "description": "Guide to Pharmacology — drug targets, ligands, interactions", "operations": {
+      "search_targets": { "params": ["target_type", "name", "max_results"], "desc": "Search Guide to Pharmacology targets (GPCR, NHR, LGIC, VGIC, etc.)." },
+      "get_target": { "params": ["target_id"], "desc": "Get a specific GtoPdb target by ID." },
+      "search_ligands": { "params": ["name", "ligand_type", "max_results"], "desc": "Search Guide to Pharmacology ligands." },
+      "get_ligand": { "params": ["ligand_id"], "desc": "Get a specific GtoPdb ligand by ID." },
+      "get_interactions": { "params": ["target_id", "ligand_id"], "desc": "Get interactions for a GtoPdb target or ligand." }
+  } },
+  "remap": { "category": "Annotation", "description": "Regulatory mappings — TF binding sites", "operations": {
+      "get_peaks": { "params": ["version", "assembly", "datatype", "region", "target", "biotype"], "desc": "Query ReMap for TF binding peaks in a genomic region." },
+      "list_tfs": { "params": ["version"], "desc": "List available transcription factors in ReMap." },
+      "list_biotypes": { "params": ["version"], "desc": "List available cell lines/biotypes in ReMap." }
+  } },
+  "mpd": { "category": "Other", "description": "Mouse Phenome Database — strain phenotype data", "operations": {
+      "list_projects": { "params": ["max_results"], "desc": "List Mouse Phenome Database projects." },
+      "get_strain_info": { "params": ["strain_name"], "desc": "Get Mouse Phenome Database strain information." },
+      "get_gene_info": { "params": ["gene_symbol"], "desc": "Get Mouse Phenome Database gene info (use mouse gene symbols)." },
+      "get_measures_by_ontology": { "params": ["ontology_id"], "desc": "Get phenotype measures by ontology term (e.g., VT:0010488)." }
+  } },
+  "emdb": { "category": "Protein", "description": "Electron Microscopy Data Bank — 3D structures", "operations": {
+      "search": { "params": ["query", "max_results"], "desc": "Search EMDB (Electron Microscopy Data Bank) entries." },
+      "get_entry": { "params": ["emdb_id"], "desc": "Get a specific EMDB entry by ID (e.g., EMD-10000)." }
+  } },
+  "synapse": { "category": "Genomic", "description": "Synapse collaborative research platform for biomedical data", "operations": {
+      "search": { "params": ["query_term", "query_type", "max_results"], "desc": "Search Synapse for biomedical datasets and files." }
+  } },
+  "unichem": { "category": "Chemical", "description": "Cross-referencing chemical identifiers across databases", "operations": {
+      "get_sources": { "params": [], "desc": "Get UniChem source database information." },
+      "search_compound": { "params": ["compound", "id_type", "search_components"], "desc": "Search UniChem for compound cross-references." },
+      "connectivity_search": { "params": ["compound", "id_type", "search_components"], "desc": "Search UniChem by connectivity (same active ingredients)." }
+  } },
+  "dailymed": { "category": "Clinical", "description": "Drug labeling information (SPL documents)", "operations": {
+      "search_drugnames": { "params": ["search", "max_results"], "desc": "Search DailyMed drug names." },
+      "get_spl": { "params": ["set_id"], "desc": "Get a DailyMed Structured Product Label (SPL) by set ID." },
+      "search_spls": { "params": ["search", "max_results"], "desc": "Search DailyMed SPLs (Structured Product Labels)." },
+      "get_ndcs": { "params": ["set_id"], "desc": "Get National Drug Codes from DailyMed." }
+  } },
+  "encode": { "category": "Genomic", "description": "Encyclopedia of DNA Elements — functional genomics data", "operations": {
+      "search": { "params": ["search_term", "entity_type", "assay_title", "file_format", "max_results"], "desc": "Search the ENCODE Portal for functional genomics data." },
+      "get_experiment": { "params": ["accession"], "desc": "Get a specific ENCODE experiment by accession." }
+  } }
+}

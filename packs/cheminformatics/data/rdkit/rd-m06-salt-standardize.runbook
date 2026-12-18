@@ -1,0 +1,194 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a243f04625ee44a4",
+  "name": "rd-m06-salt-standardize",
+  "meta": {
+    "created": "2026-12-05T02:02:29.797Z",
+    "modified": "2026-12-05T02:02:29.797Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Sodium benzoate salt SMILES for de-salting",
+      "id": "in_smiles",
+      "ref": "sys:data:string",
+      "title": "sodium_benzoate_smiles",
+      "kind": "tool",
+      "label": "sodium_benzoate_smiles",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "[Na+].[O-]C(=O)c1ccccc1"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Standardize the salt: keep largest fragment, neutralize",
+      "id": "std",
+      "ref": "custom:node_50fc5483",
+      "title": "Standardize Molecule",
+      "kind": "script",
+      "label": "Standardize Molecule",
+      "origin": "custom:node_50fc5483",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule to standardize",
+          "role": "param"
+        },
+        {
+          "id": "keep_largest_fragment",
+          "name": "keep_largest_fragment",
+          "dtype": "bool",
+          "description": "Strip salts/solvents, keeping the largest organic fragment",
+          "role": "param"
+        },
+        {
+          "id": "neutralize",
+          "name": "neutralize",
+          "dtype": "bool",
+          "description": "Neutralize charges where possible",
+          "role": "param"
+        },
+        {
+          "id": "canonical_tautomer",
+          "name": "canonical_tautomer",
+          "dtype": "bool",
+          "description": "Pick the canonical tautomer",
+          "role": "param"
+        },
+        {
+          "id": "remove_stereo",
+          "name": "remove_stereo",
+          "dtype": "bool",
+          "description": "Remove all stereochemistry",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "Standardized canonical SMILES"
+        },
+        {
+          "id": "molblock",
+          "name": "molblock",
+          "dtype": "string",
+          "description": "Mol block of the standardized molecule"
+        },
+        {
+          "id": "num_fragments_before",
+          "name": "num_fragments_before",
+          "dtype": "int",
+          "description": "Number of disconnected fragments in the input"
+        },
+        {
+          "id": "fragments_removed",
+          "name": "fragments_removed",
+          "dtype": "int",
+          "description": "How many fragments were removed (salts/solvents)"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def standardize_molecule(smiles=\"\", keep_largest_fragment=True, neutralize=True, canonical_tautomer=True, remove_stereo=False):\n    from rdkit import Chem\n    from rdkit.Chem.MolStandardize import rdMolStandardize\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    num_before = len(Chem.GetMolFrags(mol))\n    mol = rdMolStandardize.Cleanup(mol)\n    if keep_largest_fragment:\n        mol = rdMolStandardize.FragmentParent(mol)\n    if neutralize:\n        mol = rdMolStandardize.Uncharger().uncharge(mol)\n    if canonical_tautomer:\n        mol = rdMolStandardize.CanonicalTautomer(mol)\n    if remove_stereo:\n        Chem.RemoveStereochemistry(mol)\n\n    num_after = len(Chem.GetMolFrags(mol))\n    result = {\n        \"smiles\": Chem.MolToSmiles(mol),\n        \"molblock\": Chem.MolToMolBlock(mol),\n        \"num_fragments_before\": num_before,\n        \"fragments_removed\": num_before - num_after,\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "standardize_molecule",
+        "keep_largest_fragment": true,
+        "neutralize": true
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Hash the standardized parent for dedupe tracking",
+      "id": "hash",
+      "ref": "custom:node_7ede0ef6",
+      "title": "Molecule Hash",
+      "kind": "script",
+      "label": "Molecule Hash",
+      "origin": "custom:node_7ede0ef6",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "hashes",
+          "name": "hashes",
+          "dtype": "dict",
+          "description": "Map of hash scheme to hash string: AnonymousGraph, ElementGraph, CanonicalSmiles, MurckoScaffold, ExtendedMurcko, MolFormula, Mesomer, HetAtomTautomer, HetAtomProtomer, NetCharge"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def molecule_hash(smiles=\"\"):\n    from rdkit import Chem\n    from rdkit.Chem import rdMolHash\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    hf = rdMolHash.HashFunction\n    hashes = {}\n    for name in (\"AnonymousGraph\", \"ElementGraph\", \"CanonicalSmiles\", \"MurckoScaffold\",\n                 \"ExtendedMurcko\", \"MolFormula\", \"Mesomer\", \"HetAtomTautomer\",\n                 \"HetAtomProtomer\", \"NetCharge\"):\n        try:\n            hashes[name] = rdMolHash.MolHash(mol, getattr(hf, name))\n        except Exception:\n            hashes[name] = \"\"\n\n    result = {\"hashes\": hashes}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "molecule_hash"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "in_smiles.value",
+      "to": "std.smiles"
+    },
+    {
+      "from": "std.smiles",
+      "to": "hash.smiles"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

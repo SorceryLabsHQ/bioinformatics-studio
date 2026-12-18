@@ -1,0 +1,319 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a24418699e417b93",
+  "name": "rd-l14-enum-shape-panel",
+  "meta": {
+    "created": "2026-12-05T02:46:20.318Z",
+    "modified": "2026-12-05T02:46:20.318Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Caffeine SMILES for tautomer enumeration",
+      "id": "in_taut",
+      "ref": "sys:data:string",
+      "title": "Ligand A: caffeine SMILES",
+      "kind": "tool",
+      "label": "Ligand A: caffeine SMILES",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "CN1C=NC2=C1C(=O)N(C)C(=O)N2C"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Naproxen SMILES for stereoisomer enumeration",
+      "id": "in_stereo",
+      "ref": "sys:data:string",
+      "title": "Ligand B: naproxen SMILES",
+      "kind": "tool",
+      "label": "Ligand B: naproxen SMILES",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "COc1ccc2cc(ccc2c1)C(C)C(=O)O"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 138
+      }
+    },
+    {
+      "desc": "Ibuprofen SMILES for 3D shape descriptors",
+      "id": "in_3d",
+      "ref": "sys:data:string",
+      "title": "Ligand C: ibuprofen SMILES",
+      "kind": "tool",
+      "label": "Ligand C: ibuprofen SMILES",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "CC(C)Cc1ccc(cc1)C(C)C(=O)O"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 276
+      }
+    },
+    {
+      "desc": "Enumerate caffeine tautomers",
+      "id": "taut",
+      "ref": "custom:node_ace29388",
+      "title": "Enumerate Tautomers",
+      "kind": "script",
+      "label": "Enumerate Tautomers",
+      "origin": "custom:node_ace29388",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        },
+        {
+          "id": "max_tautomers",
+          "name": "max_tautomers",
+          "dtype": "int",
+          "description": "Maximum number of tautomers to enumerate",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "tautomers",
+          "name": "tautomers",
+          "dtype": "list",
+          "description": "SMILES of all tautomers found"
+        },
+        {
+          "id": "canonical_tautomer",
+          "name": "canonical_tautomer",
+          "dtype": "string",
+          "description": "Canonical tautomer SMILES"
+        },
+        {
+          "id": "num_tautomers",
+          "name": "num_tautomers",
+          "dtype": "int",
+          "description": "Number of tautomers found"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def enumerate_tautomers(smiles=\"\", max_tautomers=1000):\n    from rdkit import Chem\n    from rdkit.Chem.MolStandardize import rdMolStandardize\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    enumerator = rdMolStandardize.TautomerEnumerator()\n    enumerator.SetMaxTautomers(int(max_tautomers))\n    tauts = sorted({Chem.MolToSmiles(t) for t in enumerator.Enumerate(mol)})\n    canon = Chem.MolToSmiles(rdMolStandardize.CanonicalTautomer(mol))\n\n    result = {\"tautomers\": tauts, \"canonical_tautomer\": canon, \"num_tautomers\": len(tauts)}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "enumerate_tautomers",
+        "max_tautomers": 12
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Enumerate naproxen stereoisomers",
+      "id": "stereo",
+      "ref": "custom:node_8e76523c",
+      "title": "Enumerate Stereoisomers",
+      "kind": "script",
+      "label": "Enumerate Stereoisomers",
+      "origin": "custom:node_8e76523c",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        },
+        {
+          "id": "max_isomers",
+          "name": "max_isomers",
+          "dtype": "int",
+          "description": "Cap on the number of stereoisomers",
+          "role": "param"
+        },
+        {
+          "id": "only_unassigned",
+          "name": "only_unassigned",
+          "dtype": "bool",
+          "description": "Only enumerate unassigned stereocenters (existing stereo stays fixed)",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "stereoisomers",
+          "name": "stereoisomers",
+          "dtype": "list",
+          "description": "Isomeric SMILES of all stereoisomers"
+        },
+        {
+          "id": "num_stereoisomers",
+          "name": "num_stereoisomers",
+          "dtype": "int",
+          "description": "Number of stereoisomers found"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def enumerate_stereoisomers(smiles=\"\", max_isomers=256, only_unassigned=True):\n    from rdkit import Chem\n    from rdkit.Chem.EnumerateStereoisomers import EnumerateStereoisomers, StereoEnumerationOptions\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    opts = StereoEnumerationOptions(onlyUnassigned=only_unassigned, maxIsomers=int(max_isomers))\n    isomers = sorted({Chem.MolToSmiles(m, isomericSmiles=True) for m in EnumerateStereoisomers(mol, options=opts)})\n\n    result = {\"stereoisomers\": isomers, \"num_stereoisomers\": len(isomers)}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "enumerate_stereoisomers",
+        "max_isomers": 8
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 216
+      }
+    },
+    {
+      "desc": "3D shape descriptors for ibuprofen",
+      "id": "desc3d",
+      "ref": "custom:node_ef3ecab5",
+      "title": "Calculate 3D Descriptors",
+      "kind": "script",
+      "label": "Calculate 3D Descriptors",
+      "origin": "custom:node_ef3ecab5",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        },
+        {
+          "id": "random_seed",
+          "name": "random_seed",
+          "dtype": "int",
+          "description": "Random seed for reproducible ETKDG embedding",
+          "role": "param"
+        },
+        {
+          "id": "optimize",
+          "name": "optimize",
+          "dtype": "bool",
+          "description": "Run MMFF (fallback UFF) geometry optimization after embedding",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "descriptors_3d",
+          "name": "descriptors_3d",
+          "dtype": "dict",
+          "description": "3D shape descriptors: PMI1-3, NPR1-2, asphericity, eccentricity, inertial shape factor, radius of gyration, spherocity index, PBF",
+          "fields": [
+            "PMI1",
+            "PMI2",
+            "PMI3",
+            "NPR1",
+            "NPR2",
+            "Asphericity",
+            "Eccentricity",
+            "InertialShapeFactor",
+            "RadiusOfGyration",
+            "SpherocityIndex",
+            "PBF"
+          ]
+        },
+        {
+          "id": "molblock_3d",
+          "name": "molblock_3d",
+          "dtype": "string",
+          "description": "Mol block with 3D coordinates"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def calculate_3d_descriptors(smiles=\"\", random_seed=42, optimize=True):\n    from rdkit import Chem\n    from rdkit.Chem import AllChem, rdMolDescriptors\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n    mol = Chem.AddHs(mol)\n\n    params = AllChem.ETKDGv3()\n    params.randomSeed = int(random_seed)\n    if AllChem.EmbedMolecule(mol, params) != 0:\n        raise ValueError(\"3D embedding failed\")\n\n    if optimize:\n        if AllChem.MMFFHasAllMoleculeParams(mol):\n            AllChem.MMFFOptimizeMolecule(mol)\n        else:\n            AllChem.UFFOptimizeMolecule(mol)\n\n    descriptors_3d = {\n        \"PMI1\": rdMolDescriptors.CalcPMI1(mol),\n        \"PMI2\": rdMolDescriptors.CalcPMI2(mol),\n        \"PMI3\": rdMolDescriptors.CalcPMI3(mol),\n        \"NPR1\": rdMolDescriptors.CalcNPR1(mol),\n        \"NPR2\": rdMolDescriptors.CalcNPR2(mol),\n        \"Asphericity\": rdMolDescriptors.CalcAsphericity(mol),\n        \"Eccentricity\": rdMolDescriptors.CalcEccentricity(mol),\n        \"InertialShapeFactor\": rdMolDescriptors.CalcInertialShapeFactor(mol),\n        \"RadiusOfGyration\": rdMolDescriptors.CalcRadiusOfGyration(mol),\n        \"SpherocityIndex\": rdMolDescriptors.CalcSpherocityIndex(mol),\n        \"PBF\": rdMolDescriptors.CalcPBF(mol),\n    }\n    result = {\"descriptors_3d\": descriptors_3d, \"molblock_3d\": Chem.MolToMolBlock(mol)}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "calculate_3d_descriptors",
+        "random_seed": 42,
+        "optimize": true
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 406
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "in_taut.value",
+      "to": "taut.smiles"
+    },
+    {
+      "from": "in_stereo.value",
+      "to": "stereo.smiles"
+    },
+    {
+      "from": "in_3d.value",
+      "to": "desc3d.smiles"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

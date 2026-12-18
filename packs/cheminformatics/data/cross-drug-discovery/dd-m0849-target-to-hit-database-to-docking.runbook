@@ -1,0 +1,793 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a24be964c26c8e3d",
+  "name": "dd-m0849-target-to-hit-database-to-docking",
+  "meta": {
+    "created": "2026-12-06T15:11:56.610Z",
+    "modified": "2026-12-06T15:11:56.610Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "CDK9 ChEMBL target identifier feeding the target lookup",
+      "id": "tgt_id",
+      "params": {
+        "value": "CHEMBL3116"
+      },
+      "ref": "sys:data:string",
+      "title": "input_target_chembl_id",
+      "kind": "tool",
+      "label": "input_target_chembl_id",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Look up the CDK9 target record in ChEMBL",
+      "id": "chembl_tgt",
+      "ref": "custom:node_6f1c264c",
+      "title": "ChEMBL \u2014 Get Target",
+      "kind": "script",
+      "label": "ChEMBL \u2014 Get Target",
+      "origin": "custom:node_6f1c264c",
+      "language": "python",
+      "in": [
+        {
+          "id": "chembl_id",
+          "name": "chembl_id",
+          "dtype": "string",
+          "description": "chembl_id parameter",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "bool",
+          "description": "Whether the query succeeded"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "Raw result payload from ChEMBL.get_target"
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "string",
+          "description": "Error message if the query failed"
+        }
+      ],
+      "params": {
+        "code": "def chembl_get_target(chembl_id=''):\n    import json as _json\n    from app.routes.ai_chat_agent.bio_fetchers import execute_database_operation\n\n    kwargs = {}\n    kwargs[\"chembl_id\"] = chembl_id\n\n    res = execute_database_operation(\"chembl\", \"get_target\", **kwargs)\n    result = {\n        \"success\": bool(res.get(\"success\")) if isinstance(res, dict) else False,\n        \"result\": res.get(\"result\", res) if isinstance(res, dict) else res,\n        \"error\": res.get(\"error\", \"\") if isinstance(res, dict) else \"unexpected result\",\n    }\n    print(_json.dumps(result, indent=2, default=str))\n    return result\n\n_kw = {k: globals()[k] for k in ('chembl_id',) if k in globals()}\n_res = chembl_get_target(**_kw)\nglobals().update(_res if isinstance(_res, dict) else {'result': _res})\n",
+        "function_name": "chembl_get_target"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 138
+      }
+    },
+    {
+      "desc": "Fetch benchmarking bioactivity records for CDK9",
+      "id": "chembl_act",
+      "params": {
+        "code": "def chembl_get_activities_for_target(target_chembl_id='', limit=20):\n    import json as _json\n    from app.routes.ai_chat_agent.bio_fetchers import execute_database_operation\n\n    kwargs = {}\n    kwargs[\"target_chembl_id\"] = target_chembl_id\n    kwargs[\"limit\"] = int(limit)\n\n    res = execute_database_operation(\"chembl\", \"get_activities_for_target\", **kwargs)\n    result = {\n        \"success\": bool(res.get(\"success\")) if isinstance(res, dict) else False,\n        \"result\": res.get(\"result\", res) if isinstance(res, dict) else res,\n        \"error\": res.get(\"error\", \"\") if isinstance(res, dict) else \"unexpected result\",\n    }\n    print(_json.dumps(result, indent=2, default=str))\n    return result\n\n_kw = {k: globals()[k] for k in ('target_chembl_id', 'limit') if k in globals()}\n_res = chembl_get_activities_for_target(**_kw)\nglobals().update(_res if isinstance(_res, dict) else {'result': _res})\n",
+        "function_name": "chembl_get_activities_for_target",
+        "limit": 50
+      },
+      "ref": "custom:node_dbbbbbe8",
+      "title": "ChEMBL \u2014 Get Activities For Target",
+      "kind": "script",
+      "label": "ChEMBL \u2014 Get Activities For Target",
+      "origin": "custom:node_dbbbbbe8",
+      "language": "python",
+      "in": [
+        {
+          "id": "target_chembl_id",
+          "name": "target_chembl_id",
+          "dtype": "string",
+          "description": "target_chembl_id parameter",
+          "role": "param"
+        },
+        {
+          "id": "limit",
+          "name": "limit",
+          "dtype": "int",
+          "description": "limit parameter",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "bool",
+          "description": "Whether the query succeeded"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "Raw result payload from ChEMBL.get_activities_for_target"
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "string",
+          "description": "Error message if the query failed"
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 328
+      }
+    },
+    {
+      "desc": "Read the actives table returned by ChEMBL activities",
+      "id": "read_mol",
+      "params": {
+        "code": "def read_molecule_file(file_path=\"\", smiles_column=\"smiles\", name_column=\"\", delimiter=\"\"):\n    import os\n    import csv\n    from rdkit import Chem\n\n    ext = os.path.splitext(file_path)[1].lower()\n    records = []\n\n    if ext in (\".sdf\", \".sd\"):\n        for mol in Chem.SDMolSupplier(file_path):\n            if mol is None:\n                continue\n            rec = mol.GetPropsAsDict()\n            rec[\"smiles\"] = Chem.MolToSmiles(mol)\n            rec[\"molblock\"] = Chem.MolToMolBlock(mol)\n            records.append(rec)\n    else:\n        with open(file_path, newline=\"\") as f:\n            lines = [ln for ln in f.read().splitlines() if ln.strip()]\n        if lines:\n            delim = delimiter\n            if not delim:\n                delim = \"\\t\" if ext == \".tsv\" else (\",\" if ext == \".csv\" else \" \")\n            if delim == \"\\\\t\":\n                delim = \"\\t\"\n            rows = list(csv.reader(lines, delimiter=delim))\n            header = None\n            if rows and smiles_column in [c.strip() for c in rows[0]]:\n                header = [c.strip() for c in rows[0]]\n                rows = rows[1:]\n            for row in rows:\n                if not row:\n                    continue\n                rec = {}\n                if header:\n                    rec = {header[i]: row[i] for i in range(min(len(header), len(row)))}\n                    smi = rec.get(smiles_column, row[0])\n                else:\n                    smi = row[0].strip()\n                    if len(row) > 1:\n                        rec[\"name\"] = row[1].strip()\n                mol = Chem.MolFromSmiles(smi)\n                if mol is None:\n                    continue\n                rec[\"smiles\"] = Chem.MolToSmiles(mol)\n                records.append(rec)\n\n    result = {\n        \"records\": records,\n        \"smiles_list\": [r[\"smiles\"] for r in records],\n        \"num_records\": len(records),\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "read_molecule_file",
+        "delimiter": ",",
+        "name_column": "molecule_chembl_id",
+        "smiles_column": "canonical_smiles"
+      },
+      "ref": "custom:node_0fbab288",
+      "title": "Read Molecule File",
+      "kind": "script",
+      "label": "Read Molecule File",
+      "origin": "custom:node_0fbab288",
+      "language": "python",
+      "in": [
+        {
+          "id": "file_path",
+          "name": "file_path",
+          "dtype": "file",
+          "description": "Path to an .sdf/.sd, .smi, .csv or .tsv molecule file",
+          "role": "data"
+        },
+        {
+          "id": "smiles_column",
+          "name": "smiles_column",
+          "dtype": "string",
+          "description": "Header name of the SMILES column (CSV/TSV inputs)",
+          "role": "param"
+        },
+        {
+          "id": "name_column",
+          "name": "name_column",
+          "dtype": "string",
+          "description": "Header name of the name column (optional)",
+          "role": "param"
+        },
+        {
+          "id": "delimiter",
+          "name": "delimiter",
+          "dtype": "string",
+          "description": "Column delimiter override (e.g. ',' or tab); auto-detected from extension when empty",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "records",
+          "name": "records",
+          "dtype": "list",
+          "description": "List of record dicts: smiles + all properties from the file"
+        },
+        {
+          "id": "smiles_list",
+          "name": "smiles_list",
+          "dtype": "list",
+          "description": "Canonical SMILES for every record"
+        },
+        {
+          "id": "num_records",
+          "name": "num_records",
+          "dtype": "int",
+          "description": "Number of molecules read"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 518
+      }
+    },
+    {
+      "desc": "Standardize actives: strip salts, neutralize, canonicalize",
+      "id": "std_mol",
+      "params": {
+        "code": "def standardize_molecule(smiles=\"\", keep_largest_fragment=True, neutralize=True, canonical_tautomer=True, remove_stereo=False):\n    from rdkit import Chem\n    from rdkit.Chem.MolStandardize import rdMolStandardize\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    num_before = len(Chem.GetMolFrags(mol))\n    mol = rdMolStandardize.Cleanup(mol)\n    if keep_largest_fragment:\n        mol = rdMolStandardize.FragmentParent(mol)\n    if neutralize:\n        mol = rdMolStandardize.Uncharger().uncharge(mol)\n    if canonical_tautomer:\n        mol = rdMolStandardize.CanonicalTautomer(mol)\n    if remove_stereo:\n        Chem.RemoveStereochemistry(mol)\n\n    num_after = len(Chem.GetMolFrags(mol))\n    result = {\n        \"smiles\": Chem.MolToSmiles(mol),\n        \"molblock\": Chem.MolToMolBlock(mol),\n        \"num_fragments_before\": num_before,\n        \"fragments_removed\": num_before - num_after,\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "standardize_molecule",
+        "canonical_tautomer": false,
+        "keep_largest_fragment": true,
+        "neutralize": true,
+        "remove_stereo": false
+      },
+      "ref": "custom:node_50fc5483",
+      "title": "Standardize Molecule",
+      "kind": "script",
+      "label": "Standardize Molecule",
+      "origin": "custom:node_50fc5483",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule to standardize",
+          "role": "param"
+        },
+        {
+          "id": "keep_largest_fragment",
+          "name": "keep_largest_fragment",
+          "dtype": "bool",
+          "description": "Strip salts/solvents, keeping the largest organic fragment",
+          "role": "param"
+        },
+        {
+          "id": "neutralize",
+          "name": "neutralize",
+          "dtype": "bool",
+          "description": "Neutralize charges where possible",
+          "role": "param"
+        },
+        {
+          "id": "canonical_tautomer",
+          "name": "canonical_tautomer",
+          "dtype": "bool",
+          "description": "Pick the canonical tautomer",
+          "role": "param"
+        },
+        {
+          "id": "remove_stereo",
+          "name": "remove_stereo",
+          "dtype": "bool",
+          "description": "Remove all stereochemistry",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "Standardized canonical SMILES"
+        },
+        {
+          "id": "molblock",
+          "name": "molblock",
+          "dtype": "string",
+          "description": "Mol block of the standardized molecule"
+        },
+        {
+          "id": "num_fragments_before",
+          "name": "num_fragments_before",
+          "dtype": "int",
+          "description": "Number of disconnected fragments in the input"
+        },
+        {
+          "id": "fragments_removed",
+          "name": "fragments_removed",
+          "dtype": "int",
+          "description": "How many fragments were removed (salts/solvents)"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 734
+      }
+    },
+    {
+      "desc": "CDK9/cyclin T1 co-crystal PDB ID (MC180295 complex)",
+      "id": "pdb_id",
+      "params": {
+        "value": "6W9E"
+      },
+      "ref": "sys:data:string",
+      "title": "input_pdb_id",
+      "kind": "tool",
+      "label": "input_pdb_id",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 976
+      }
+    },
+    {
+      "desc": "Download the CDK9/cyclin T1 receptor structure",
+      "id": "fetch_pdb",
+      "params": {
+        "code": "def fetch_pdb(pdb_id=\"1iep\", output_dir=\"data/receptors\", file_format=\"pdb\", remove_water=False):\n    import os, json, urllib.request\n\n    pid = str(pdb_id).strip().upper()\n    fmt = str(file_format).strip().lower()\n    if not pid:\n        raise ValueError(\"pdb_id is required, e.g. '1iep'\")\n    if fmt not in (\"pdb\", \"cif\"):\n        raise ValueError(\"file_format must be 'pdb' or 'cif'\")\n\n    os.makedirs(output_dir, exist_ok=True)\n    out_path = os.path.abspath(os.path.join(output_dir, pid.lower() + \".\" + fmt))\n    url = \"https://files.rcsb.org/download/%s.%s\" % (pid, fmt)\n    print(\"Downloading %s -> %s\" % (url, out_path))\n    try:\n        urllib.request.urlretrieve(url, out_path)\n    except Exception as e:\n        raise RuntimeError(\"Download failed for PDB '%s': %s\" % (pid, e))\n    if not os.path.getsize(out_path):\n        try:\n            os.remove(out_path)\n        except OSError:\n            pass\n        raise RuntimeError(\"Downloaded file is empty - check the PDB ID\")\n\n    if remove_water and fmt == \"pdb\":\n        kept = [l for l in open(out_path)\n                if not (l.startswith(\"HETATM\") and l[17:20].strip() in (\"HOH\", \"WAT\"))]\n        with open(out_path, \"w\") as fh:\n            fh.writelines(kept)\n        print(\"Removed water molecules (HOH/WAT)\")\n\n    result = {\n        \"structure_file\": out_path,\n        \"pdb_id\": pid,\n        \"ngl_structure\": {\n            \"file_path\": out_path,\n            \"file_type\": fmt,\n            \"representation\": \"cartoon\",\n            \"name\": pid,\n        },\n    }\n    print(json.dumps(result, indent=2, default=str))\n    return result\n",
+        "function_name": "fetch_pdb",
+        "file_format": "pdb",
+        "output_dir": "${WORKSPACE}/results/dd-m0849/receptor",
+        "remove_water": true
+      },
+      "ref": "custom:node_87a419b6",
+      "title": "PDB: Fetch Structure by ID",
+      "kind": "script",
+      "label": "PDB: Fetch Structure by ID",
+      "origin": "custom:node_87a419b6",
+      "language": "python",
+      "in": [
+        {
+          "id": "pdb_id",
+          "name": "pdb_id",
+          "dtype": "string",
+          "description": "1iep \u2014 4-letter RCSB PDB identifier",
+          "role": "param"
+        },
+        {
+          "id": "output_dir",
+          "name": "output_dir",
+          "dtype": "string",
+          "description": "data/receptors \u2014 directory to download into",
+          "role": "sink"
+        },
+        {
+          "id": "file_format",
+          "name": "file_format",
+          "dtype": "string",
+          "description": "pdb \u2014 pdb | cif (mmCIF)",
+          "role": "param"
+        },
+        {
+          "id": "remove_water",
+          "name": "remove_water",
+          "dtype": "bool",
+          "description": "true \u2014 strip HOH/WAT waters (PDB format only); crystal ligands/ions are kept",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "structure_file",
+          "name": "structure_file",
+          "dtype": "file",
+          "description": "data/receptors/1iep.pdb \u2014 downloaded structure file"
+        },
+        {
+          "id": "pdb_id",
+          "name": "pdb_id",
+          "dtype": "string",
+          "description": "1IEP \u2014 normalized PDB identifier"
+        },
+        {
+          "id": "ngl_structure",
+          "name": "ngl_structure",
+          "dtype": "dict",
+          "description": "{\"file_path\": \".../1iep.pdb\", \"file_type\": \"pdb\", \"representation\": \"cartoon\"} \u2014 connect directly to NGL Viewer 'structures' input"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 1114
+      }
+    },
+    {
+      "desc": "Convert fetched CDK9 receptor PDB to PDBQT with Meeko",
+      "id": "prep_rec",
+      "params": {
+        "code": "#!/bin/bash\nset -euo pipefail\n\n# Input variables (will become input handles)\nCONDA_ENV=\"${CONDA_ENV:-docking-biostudio}\"\nRECEPTOR_PDB=\"\"\nOUTPUT_PREFIX=\"out/docking/receptor\"\nBOX_ENVELOPING=\"\"\nPADDING=5.0\nCENTER=\"\"\nBOX_SIZE=\"\"\nFLEX_RESIDUES=\"\"\nALLOW_BAD_RES=\"true\"\n\n# Activate conda environment\nif command -v conda &>/dev/null; then\n    set +u\n    eval \"$(conda shell.bash hook)\"\n    conda activate \"$CONDA_ENV\"\n    set -u\n    echo \"Activated conda env: $CONDA_ENV\"\nelse\n    echo \"Conda not found - running in current environment\"\nfi\n\nif [ ! -f \"$RECEPTOR_PDB\" ]; then\n    echo \"ERROR: receptor PDB not found: $RECEPTOR_PDB\" >&2\n    exit 1\nfi\nmkdir -p \"$(dirname \"$OUTPUT_PREFIX\")\"\n\nCMD=(mk_prepare_receptor.py -i \"$RECEPTOR_PDB\" -o \"$OUTPUT_PREFIX\" -p -v)\nif [ \"$ALLOW_BAD_RES\" = \"true\" ]; then\n    # flag name varies by meeko version: -x/--delete_bad_res (>=0.8) or -a/--allow_bad_res (0.5-0.7);\\n    # match the flag token exactly so --delete_bad_res_from_box_radius does not fool the check\n    MKHELP=\"$(mk_prepare_receptor.py --help 2>&1 || true)\"\n    if echo \"$MKHELP\" | grep -qE -- '--delete_bad_res([[:space:]]|$)'; then CMD+=(-x);\n    elif echo \"$MKHELP\" | grep -qE -- '--allow_bad_res([[:space:]]|$)'; then CMD+=(-a);\n    else echo \"WARNING: this meeko has no bad-residue flag; template failures will abort\" >&2; fi\nfi\nif [ -n \"$BOX_ENVELOPING\" ]; then\n    if [ ! -f \"$BOX_ENVELOPING\" ]; then\n        echo \"ERROR: box_enveloping ligand file not found: $BOX_ENVELOPING\" >&2\n        exit 1\n    fi\n    CMD+=(--box_enveloping \"$BOX_ENVELOPING\" --padding \"$PADDING\")\nelif [ -n \"$CENTER\" ] && [ -n \"$BOX_SIZE\" ]; then\n    # explicit box (needed e.g. for flexible residues without a reference ligand)\n    CSTR=$(echo \"$CENTER\" | tr -d '[]()' | tr ',' ' ')\n    SSTR=$(echo \"$BOX_SIZE\" | tr -d '[]()' | tr ',' ' ')\n    read -r CX CY CZ <<< \"$CSTR\"; read -r SX SY SZ <<< \"$SSTR\"\n    CMD+=(--box_center \"$CX\" \"$CY\" \"$CZ\" --box_size \"$SX\" \"$SY\" \"$SZ\")\nfi\nif [ -n \"$FLEX_RESIDUES\" ]; then\n    if [ -z \"$BOX_ENVELOPING\" ] && [ -z \"${CENTER:-}\" ]; then\n        echo \"ERROR: FLEX_RESIDUES needs a box - set BOX_ENVELOPING or CENTER+SIZE\" >&2\n        exit 1\n    fi\n    # normalize \"A:315,A:286\" / \"A:315 A:286\" -> meeko format \"A:315,286\"\n    FLEX_STR=\"\"; LASTCH=\"\"; CUR=\"\"\n    for t in $(echo \"$FLEX_RESIDUES\" | tr ',' ' '); do\n        if [[ \"$t\" == *:* ]]; then\n            [ -n \"$CUR\" ] && FLEX_STR+=\"${LASTCH}:${CUR},\"\n            LASTCH=\"${t%%:*}\"; CUR=\"${t##*:}\"\n        else\n            CUR+=\",$t\"\n        fi\n    done\n    [ -n \"$CUR\" ] && FLEX_STR+=\"${LASTCH}:${CUR}\"\n    FLEX_STR=\"${FLEX_STR%,}\"\n    echo \"Flexible residues (meeko format): $FLEX_STR\"\n    CMD+=(-f \"$FLEX_STR\")\nfi\n\necho \"Running: ${CMD[*]}\"\n\"${CMD[@]}\" 2>&1   # merge stderr so meeko's actual error reaches the node stdout log\n\nif [ -n \"$FLEX_RESIDUES\" ]; then\n    RIGID=\"${OUTPUT_PREFIX}_rigid.pdbqt\"\n    FLEX=\"${OUTPUT_PREFIX}_flex.pdbqt\"\n    [ -f \"$FLEX\" ] || FLEX=\"\"\nelse\n    RIGID=\"${OUTPUT_PREFIX}.pdbqt\"\n    FLEX=\"\"\nfi\nif [ ! -f \"$RIGID\" ]; then\n    echo \"ERROR: receptor PDBQT was not produced\" >&2\n    exit 1\nfi\n\nBOXTXT=\"\"\nBOXPDB=\"\"\nNGL=\"\"\nif [ -f \"${OUTPUT_PREFIX}.box.txt\" ]; then\n    BOXTXT=\"$(realpath \"${OUTPUT_PREFIX}.box.txt\")\"\n    BOXPDB=\"$(realpath \"${OUTPUT_PREFIX}.box.pdb\")\"\n    NGL=\"{\\\"file_path\\\":\\\"$BOXPDB\\\",\\\"file_type\\\":\\\"pdb\\\",\\\"representation\\\":\\\"line\\\",\\\"name\\\":\\\"docking box\\\",\\\"options\\\":{\\\"colorScheme\\\":\\\"uniform\\\",\\\"colorValue\\\":\\\"yellow\\\"}}\"\n    echo \"Auto box: $(tr '\\n' ' ' < \"${OUTPUT_PREFIX}.box.txt\")\"\nfi\n\necho \"__BASH_OUTPUT__ receptor_pdbqt=$(realpath \"$RIGID\")\"\necho \"__BASH_OUTPUT__ flex_pdbqt=$FLEX\"\necho \"__BASH_OUTPUT__ box_file=$BOXTXT\"\necho \"__BASH_OUTPUT__ box_pdb=$BOXPDB\"\necho \"__BASH_OUTPUT__ ngl_structure=$NGL\"\n",
+        "function_name": "docking_prepare_receptor",
+        "CONDA_ENV": "docking-biostudio",
+        "OUTPUT_PREFIX": "${WORKSPACE}/results/dd-m0849/receptor"
+      },
+      "ref": "custom:node_ee9234e6",
+      "title": "Docking: Prepare Receptor",
+      "kind": "script",
+      "label": "Docking: Prepare Receptor",
+      "origin": "custom:node_ee9234e6",
+      "language": "bash",
+      "in": [
+        {
+          "id": "CONDA_ENV",
+          "name": "CONDA_ENV",
+          "dtype": "any",
+          "description": "docking-biostudio \u2014 conda environment name",
+          "role": "data"
+        },
+        {
+          "id": "RECEPTOR_PDB",
+          "name": "RECEPTOR_PDB",
+          "dtype": "file",
+          "description": "data/receptors/1iep.pdb \u2014 receptor structure (PDB, ideally already protonated)",
+          "role": "data"
+        },
+        {
+          "id": "OUTPUT_PREFIX",
+          "name": "OUTPUT_PREFIX",
+          "dtype": "string",
+          "description": "out/docking/receptor \u2014 output prefix; writes <prefix>.pdbqt (+ .box.txt/.box.pdb when boxing)",
+          "role": "sink"
+        },
+        {
+          "id": "BOX_ENVELOPING",
+          "name": "BOX_ENVELOPING",
+          "dtype": "file",
+          "description": "data/1iep_ligand.sdf \u2014 optional reference ligand: auto-compute the search box around it",
+          "role": "data"
+        },
+        {
+          "id": "PADDING",
+          "name": "PADDING",
+          "dtype": "float",
+          "description": "5.0 \u2014 \u00c5 padding around the ligand when BOX_ENVELOPING is set",
+          "role": "param"
+        },
+        {
+          "id": "CENTER",
+          "name": "CENTER",
+          "dtype": "any",
+          "description": "[15.1, 54.0, 17.1] \u2014 explicit box centre (alternative to BOX_ENVELOPING)",
+          "role": "data"
+        },
+        {
+          "id": "BOX_SIZE",
+          "name": "BOX_SIZE",
+          "dtype": "int",
+          "description": "[22, 22, 22] \u2014 explicit box size in \u00c5 (alternative to BOX_ENVELOPING)",
+          "role": "param"
+        },
+        {
+          "id": "FLEX_RESIDUES",
+          "name": "FLEX_RESIDUES",
+          "dtype": "any",
+          "description": "A:315,A:286 \u2014 optional flexible sidechains; requires BOX_ENVELOPING or CENTER+SIZE; produces a flex PDBQT",
+          "role": "data"
+        },
+        {
+          "id": "ALLOW_BAD_RES",
+          "name": "ALLOW_BAD_RES",
+          "dtype": "any",
+          "description": "true \u2014 drop residues that fail meeko template matching (non-standard/modified res, e.g. CASH/NASH in 7AAD); auto-uses -x or -a per meeko version. false = fail loudly so you can inspect the PDB",
+          "role": "data"
+        }
+      ],
+      "out": [
+        {
+          "id": "receptor_pdbqt",
+          "name": "receptor_pdbqt",
+          "dtype": "any",
+          "description": "out/docking/receptor.pdbqt \u2014 rigid receptor, feed to Vina Docking"
+        },
+        {
+          "id": "flex_pdbqt",
+          "name": "flex_pdbqt",
+          "dtype": "any",
+          "description": "out/docking/receptor_flex.pdbqt \u2014 flexible residues (empty if FLEX_RESIDUES unset)"
+        },
+        {
+          "id": "box_file",
+          "name": "box_file",
+          "dtype": "file",
+          "description": "out/docking/receptor.box.txt \u2014 vina box config (empty if BOX_ENVELOPING unset)"
+        },
+        {
+          "id": "box_pdb",
+          "name": "box_pdb",
+          "dtype": "file",
+          "description": "out/docking/receptor.box.pdb \u2014 wireframe cube (empty if BOX_ENVELOPING unset)"
+        },
+        {
+          "id": "ngl_structure",
+          "name": "ngl_structure",
+          "dtype": "any",
+          "description": "{\"file_path\": \".../receptor.box.pdb\", \"representation\": \"line\"} \u2014 JSON spec for NGL Viewer 'structures' input"
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 1394
+      }
+    },
+    {
+      "desc": "Self-dock standardized actives into the CDK9 pocket (set real box centre from 6W9E ligand before running)",
+      "id": "vina",
+      "params": {
+        "code": "#!/bin/bash\nset -euo pipefail\n\n# Input variables (will become input handles)\nCONDA_ENV=\"${CONDA_ENV:-docking-biostudio}\"\nRECEPTOR_PDBQT=\"\"\nLIGANDS=\"\"\nBOX_CONFIG=\"\"\nCENTER=\"\"\nBOX_SIZE=\"\"\nSCORING_FUNCTION=\"vina\"\nEXHAUSTIVENESS=8\nN_POSES=9\nCPU=0\nOUTPUT_DIR=\"out/docking/batch\"\n\n# Activate conda environment\nif command -v conda &>/dev/null; then\n    set +u\n    eval \"$(conda shell.bash hook)\"\n    conda activate \"$CONDA_ENV\"\n    set -u\n    echo \"Activated conda env: $CONDA_ENV\"\nelse\n    echo \"Conda not found - running in current environment\"\nfi\n\nif [ ! -f \"$RECEPTOR_PDBQT\" ]; then\n    echo \"ERROR: receptor PDBQT not found: $RECEPTOR_PDBQT\" >&2\n    exit 1\nfi\n\nCX=\"\"; CY=\"\"; CZ=\"\"; SX=\"\"; SY=\"\"; SZ=\"\"\nif [ -n \"$BOX_CONFIG\" ] && [ -f \"$BOX_CONFIG\" ]; then\n    CX=$(awk -F= '/center_x/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    CY=$(awk -F= '/center_y/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    CZ=$(awk -F= '/center_z/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    SX=$(awk -F= '/size_x/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    SY=$(awk -F= '/size_y/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    SZ=$(awk -F= '/size_z/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\nelif [ -n \"$CENTER\" ] && [ -n \"$BOX_SIZE\" ]; then\n    CSTR=$(echo \"$CENTER\" | tr -d '[]() ')\n    SSTR=$(echo \"$BOX_SIZE\" | tr -d '[]() ')\n    CX=$(echo \"$CSTR\" | cut -d, -f1); CY=$(echo \"$CSTR\" | cut -d, -f2); CZ=$(echo \"$CSTR\" | cut -d, -f3)\n    SX=$(echo \"$SSTR\" | cut -d, -f1); SY=$(echo \"$SSTR\" | cut -d, -f2); SZ=$(echo \"$SSTR\" | cut -d, -f3)\nfi\nif [ -z \"${CX:-}\" ] || [ -z \"${SX:-}\" ]; then\n    echo \"ERROR: no search box - provide BOX_CONFIG or CENTER + SIZE\" >&2\n    exit 1\nfi\n\n# Collect ligand list: directory of *.pdbqt, or comma/[ ]-separated paths\ndeclare -a LIG=()\nif [ -d \"$LIGANDS\" ]; then\n    while IFS= read -r f; do LIG+=(\"$f\"); done < <(find \"$LIGANDS\" -maxdepth 1 -name '*.pdbqt' | sort)\nelse\n    while IFS= read -r f; do\n        f=\"$(echo \"$f\" | sed 's/^ *//;s/ *$//;s/^\"//;s/\"$//')\"\n        [ -n \"$f\" ] && LIG+=(\"$f\")\n    done < <(echo \"$LIGANDS\" | tr -d '[]' | tr ',' '\\n')\nfi\nif [ \"${#LIG[@]}\" -eq 0 ]; then\n    echo \"ERROR: no ligand .pdbqt files found in: $LIGANDS\" >&2\n    exit 1\nfi\necho \"Batch docking ${#LIG[@]} ligand(s)\"\n\nmkdir -p \"$OUTPUT_DIR\"\nSUMMARY=\"$OUTPUT_DIR/summary.csv\"\necho \"ligand_id,ligand_file,best_affinity,num_poses,out_pdbqt\" > \"$SUMMARY\"\n\nRESULTS=\"[\"; ND=0\nfor L in \"${LIG[@]}\"; do\n    stem=\"$(basename \"$L\" .pdbqt)\"\n    OUT=\"$OUTPUT_DIR/${stem}_docked.pdbqt\"\n    LOG=\"${OUT%.pdbqt}.log\"\n    ARGS=(--receptor \"$RECEPTOR_PDBQT\" --ligand \"$L\"\n          --center_x \"$CX\" --center_y \"$CY\" --center_z \"$CZ\"\n          --size_x \"$SX\" --size_y \"$SY\" --size_z \"$SZ\"\n          --scoring \"$SCORING_FUNCTION\" --exhaustiveness \"$EXHAUSTIVENESS\"\n          --num_modes \"$N_POSES\" --out \"$OUT\")\n    if [ \"$CPU\" -gt 0 ] 2>/dev/null; then ARGS+=(--cpu \"$CPU\"); fi\n    echo \"  Docking $stem ...\"\n    if ! vina \"${ARGS[@]}\" > \"$LOG\" 2>&1; then\n        echo \"    FAILED (see $LOG)\"\n        continue\n    fi\n    best=$(awk '/^[[:space:]]*[0-9]+[[:space:]]+-?[0-9]+(\\.[0-9]+)?[[:space:]]+[0-9]+(\\.[0-9]+)?[[:space:]]+[0-9]+(\\.[0-9]+)?[[:space:]]*$/{print $2; exit}' \"$LOG\")\n    np=$(awk '/^[[:space:]]*[0-9]+[[:space:]]+-?[0-9]+(\\.[0-9]+)?[[:space:]]+[0-9]+(\\.[0-9]+)?[[:space:]]+[0-9]+(\\.[0-9]+)?[[:space:]]*$/{n++} END{print n+0}' \"$LOG\")\n    echo \"$stem,$L,$best,$np,$OUT\" >> \"$SUMMARY\"\n    [ \"$ND\" -gt 0 ] && RESULTS+=\",\"\n    RESULTS+=\"{\\\"ligand\\\":\\\"$stem\\\",\\\"best_affinity\\\":${best:-null},\\\"num_poses\\\":$np,\\\"out_pdbqt\\\":\\\"$(realpath \"$OUT\")\\\"}\"\n    ND=$((ND + 1))\n    echo \"    best=$best kcal/mol ($np poses)\"\ndone\nRESULTS+=\"]\"\n\necho \"\"\necho \"Docked $ND/${#LIG[@]} ligands -> $SUMMARY\"\necho \"__BASH_OUTPUT__ summary_csv=$(realpath \"$SUMMARY\")\"\necho \"__BASH_OUTPUT__ num_docked=$ND\"\necho \"__BASH_OUTPUT__ results=$RESULTS\"\necho \"__BASH_OUTPUT__ output_dir=$(realpath \"$OUTPUT_DIR\")\"\n",
+        "function_name": "vina_batch_docking",
+        "BOX_SIZE": [
+          22,
+          22,
+          22
+        ],
+        "CENTER": "[15.1, 54.0, 17.1]",
+        "CONDA_ENV": "docking-biostudio",
+        "EXHAUSTIVENESS": 8,
+        "N_POSES": 9,
+        "OUTPUT_DIR": "${WORKSPACE}/results/dd-m0849/batch"
+      },
+      "ref": "custom:node_886db9df",
+      "title": "Vina: Batch Docking",
+      "kind": "script",
+      "label": "Vina: Batch Docking",
+      "origin": "custom:node_886db9df",
+      "language": "bash",
+      "in": [
+        {
+          "id": "CONDA_ENV",
+          "name": "CONDA_ENV",
+          "dtype": "any",
+          "description": "docking-biostudio \u2014 conda environment name",
+          "role": "data"
+        },
+        {
+          "id": "RECEPTOR_PDBQT",
+          "name": "RECEPTOR_PDBQT",
+          "dtype": "file",
+          "description": "out/docking/receptor.pdbqt \u2014 prepared rigid receptor",
+          "role": "data"
+        },
+        {
+          "id": "LIGANDS",
+          "name": "LIGANDS",
+          "dtype": "any",
+          "description": "out/docking/ligands_pdbqt \u2014 directory of .pdbqt files, or comma-separated paths",
+          "role": "data"
+        },
+        {
+          "id": "BOX_CONFIG",
+          "name": "BOX_CONFIG",
+          "dtype": "dict",
+          "description": "out/docking/box.txt \u2014 box config; overrides CENTER/SIZE",
+          "role": "data"
+        },
+        {
+          "id": "CENTER",
+          "name": "CENTER",
+          "dtype": "any",
+          "description": "[15.1, 54.0, 17.1] \u2014 box centre (used only when BOX_CONFIG is empty)",
+          "role": "data"
+        },
+        {
+          "id": "BOX_SIZE",
+          "name": "BOX_SIZE",
+          "dtype": "int",
+          "description": "[22, 22, 22] \u2014 box size in \u00c5 (used only when BOX_CONFIG is empty)",
+          "role": "param"
+        },
+        {
+          "id": "SCORING_FUNCTION",
+          "name": "SCORING_FUNCTION",
+          "dtype": "any",
+          "description": "vina \u2014 vina | vinardo",
+          "role": "data"
+        },
+        {
+          "id": "EXHAUSTIVENESS",
+          "name": "EXHAUSTIVENESS",
+          "dtype": "int",
+          "description": "8 \u2014 search thoroughness per ligand",
+          "role": "param"
+        },
+        {
+          "id": "N_POSES",
+          "name": "N_POSES",
+          "dtype": "int",
+          "description": "9 \u2014 poses per ligand",
+          "role": "param"
+        },
+        {
+          "id": "CPU",
+          "name": "CPU",
+          "dtype": "int",
+          "description": "0 \u2014 CPU cores (0 = all)",
+          "role": "param"
+        },
+        {
+          "id": "OUTPUT_DIR",
+          "name": "OUTPUT_DIR",
+          "dtype": "file",
+          "description": "out/docking/batch \u2014 writes <stem>_docked.pdbqt + .log + summary.csv",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "summary_csv",
+          "name": "summary_csv",
+          "dtype": "any",
+          "description": "out/docking/batch/summary.csv \u2014 ligand_id,best_affinity,num_poses,out_pdbqt per ligand"
+        },
+        {
+          "id": "num_docked",
+          "name": "num_docked",
+          "dtype": "int",
+          "description": "12 \u2014 ligands successfully docked"
+        },
+        {
+          "id": "results",
+          "name": "results",
+          "dtype": "any",
+          "description": "[{\"ligand\": \"caffeine\", \"best_affinity\": -5.9, \"num_poses\": 9}] \u2014 JSON summary"
+        },
+        {
+          "id": "output_dir",
+          "name": "output_dir",
+          "dtype": "file",
+          "description": "out/docking/batch \u2014 directory with all poses and logs"
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 1740
+      }
+    },
+    {
+      "id": "parse_vina",
+      "params": {
+        "code": "def parse_docking_results(out_pdbqt=\"\", top_k=0, results_csv=\"\"):\n    import os, json\n\n    if not out_pdbqt or not os.path.exists(str(out_pdbqt)):\n        raise ValueError(\"out_pdbqt file not found: '%s'\" % out_pdbqt)\n\n    poses = []\n    cur = None\n    for l in open(out_pdbqt):\n        if l.startswith(\"MODEL\"):\n            try:\n                cur = int(l.split()[1])\n            except (IndexError, ValueError):\n                cur = None\n        elif l.startswith(\"REMARK VINA RESULT\"):\n            parts = l.split(\":\", 1)[1].split()\n            if len(parts) >= 3:\n                poses.append({\n                    \"pose\": cur or len(poses) + 1,\n                    \"affinity\": float(parts[0]),\n                    \"rmsd_lb\": float(parts[1]),\n                    \"rmsd_ub\": float(parts[2]),\n                })\n\n    if not poses:\n        raise ValueError(\"No 'REMARK VINA RESULT' lines found in %s - is this a Vina output pdbqt?\" % out_pdbqt)\n    poses.sort(key=lambda p: p[\"affinity\"])\n    top_k = int(top_k)\n    if top_k > 0:\n        poses = poses[:top_k]\n\n    csv_path = \"\"\n    if str(results_csv).strip():\n        csv_path = os.path.abspath(str(results_csv))\n        d = os.path.dirname(csv_path)\n        if d:\n            os.makedirs(d, exist_ok=True)\n        with open(csv_path, \"w\") as fh:\n            fh.write(\"pose,affinity_kcal_mol,rmsd_lb,rmsd_ub\\n\")\n            for p in poses:\n                fh.write(\"%d,%.3f,%.3f,%.3f\\n\" % (p[\"pose\"], p[\"affinity\"], p[\"rmsd_lb\"], p[\"rmsd_ub\"]))\n\n    result = {\n        \"poses\": poses,\n        \"best_affinity\": poses[0][\"affinity\"],\n        \"num_poses\": len(poses),\n        \"results_csv\": csv_path,\n    }\n    print(json.dumps(result, indent=2, default=str))\n    return result\n",
+        "function_name": "parse_docking_results",
+        "results_csv": "${WORKSPACE}/results/dd-m0849/vina_poses.csv",
+        "top_k": 5,
+        "out_pdbqt": "${WORKSPACE}/results/dd-m0849/batch"
+      },
+      "ref": "custom:node_94b19e41",
+      "title": "Docking: Parse Vina Results",
+      "kind": "script",
+      "label": "Docking: Parse Vina Results",
+      "origin": "custom:node_94b19e41",
+      "language": "python",
+      "in": [
+        {
+          "id": "out_pdbqt",
+          "name": "out_pdbqt",
+          "dtype": "file",
+          "description": "out/docking/docked.pdbqt \u2014 Vina output file from Vina Docking / Batch Docking",
+          "role": "sink"
+        },
+        {
+          "id": "top_k",
+          "name": "top_k",
+          "dtype": "int",
+          "description": "5 \u2014 keep only the top-k poses by affinity (0 = all poses)",
+          "role": "param"
+        },
+        {
+          "id": "results_csv",
+          "name": "results_csv",
+          "dtype": "string",
+          "description": "out/docking/results.csv \u2014 optional CSV write path (empty = don't write)",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "poses",
+          "name": "poses",
+          "dtype": "list",
+          "description": "[{\"pose\": 1, \"affinity\": -13.27, \"rmsd_lb\": 0.0, \"rmsd_ub\": 0.0}] \u2014 pose table sorted best-first"
+        },
+        {
+          "id": "best_affinity",
+          "name": "best_affinity",
+          "dtype": "float",
+          "description": "-13.27 \u2014 best (most negative) affinity, kcal/mol"
+        },
+        {
+          "id": "num_poses",
+          "name": "num_poses",
+          "dtype": "int",
+          "description": "9 \u2014 number of poses parsed"
+        },
+        {
+          "id": "results_csv",
+          "name": "results_csv",
+          "dtype": "file",
+          "description": "out/docking/results.csv \u2014 written CSV path (empty if not requested)"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 2138
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "tgt_id.value",
+      "to": "chembl_tgt.chembl_id"
+    },
+    {
+      "from": "tgt_id.value",
+      "to": "chembl_act.target_chembl_id"
+    },
+    {
+      "from": "chembl_act.result",
+      "to": "read_mol.file_path"
+    },
+    {
+      "from": "read_mol.smiles_list",
+      "to": "std_mol.smiles"
+    },
+    {
+      "from": "pdb_id.value",
+      "to": "fetch_pdb.pdb_id"
+    },
+    {
+      "from": "fetch_pdb.structure_file",
+      "to": "prep_rec.RECEPTOR_PDB"
+    },
+    {
+      "from": "prep_rec.receptor_pdbqt",
+      "to": "vina.RECEPTOR_PDBQT"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

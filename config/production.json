@@ -1,0 +1,101 @@
+{
+  "_comment": "Sorcery Studio — full public PRODUCTION manifest for the desktop build. Backend runtime config plus the frontend build-time values that ship in the bundle. SORCERY_* environment variables always outrank these values. Never put secrets here — credentials belong in the secrets service or environment.",
+  "env": "production",
+  "auth_mode": "firebase",
+  "firebase": {
+    "project_id": "sorcery-prod-516315",
+    "storage_bucket": "sorcery-prod-516315.firebasestorage.app",
+    "functions_url": "https://api.sorcery-labs.com"
+  },
+  "labs_url": "https://www.sorcery-labs.com",
+  "features": {
+    "ollama": true,
+    "gateway": true,
+    "rune": true,
+    "rune_telemetry": false,
+    "chat_capture": false,
+    "chat_capture_local": false,
+    "knowledge_graph_sync": false,
+    "labs_agent_mirror": false,
+    "auto_update": true,
+    "vllm": true
+  },
+  "endpoints": {
+    "hub_url": "https://hub.sorcery-labs.com",
+    "hub_local_url": null,
+    "hub_ingest_url": null,
+    "hub_ingest_key": null,
+    "labs_public_url": "https://www.sorcery-labs.com",
+    "labs_api_url": "https://www.sorcery-labs.com",
+    "relay_url": "wss://relay.sorcery-labs.com",
+    "relay_public_url": "wss://relay.sorcery-labs.com",
+    "gateway_url": "https://gateway.sorcery-labs.com",
+    "rune_url": null,
+    "ollama_url": "http://127.0.0.1:11434",
+    "zai_base_url": "https://api.z.ai/api/paas/v4",
+    "web_search_url": "https://duckduckgo.com/html/?q={q}",
+    "pypi_url": "https://pypi.org",
+    "cors_origins": "http://localhost:5173",
+    "studio_port": 8899,
+    "_notes": {
+      "hub_url": "extension-hub package registry",
+      "hub_local_url": "fallback registry tried only on transport failure; null disables",
+      "hub_ingest_url": "optional Labs /api/hub/* ingest surface; null derives from labs_url",
+      "hub_ingest_key": "optional bearer for the Labs ingest surface; null means no auth header is sent",
+      "labs_public_url": "browser-facing Labs URL; normally same as labs_url",
+      "labs_api_url": "Labs API surface for skills/runbooks/knowledge graph; normally same as labs_url",
+      "relay_url": "backend dial target when remote access is enabled",
+      "relay_public_url": "device-facing relay URL encoded into QR pairing payloads",
+      "gateway_url": "hosted model gateway — also the ONLY door to RUNE (/v1/rune)",
+      "rune_url": "null = derive {gateway_url}/v1/rune; never dial RUNE DNS from Studio",
+      "ollama_url": "local model runtime",
+      "zai_base_url": "Z.ai public API base",
+      "web_search_url": "web search template used by the agent",
+      "pypi_url": "package metadata source",
+      "cors_origins": "comma-separated; localhost:5173 is only needed for the Vite dev frontend",
+      "studio_port": "stable desktop backend port"
+    }
+  },
+  "terminal": {
+    "allow_unbound": false
+  },
+  "security": {
+    "allowed_hosts": []
+  },
+  "agent": {
+    "hosted_models": [
+      {
+        "name": "glm-5.3-flash",
+        "context_length": 131072
+      },
+      {
+        "name": "deepseek-v4.1-flash",
+        "context_length": 131072
+      }
+    ]
+  },
+  "frontend": {
+    "firebase": {
+      "api_key": "AIzaSyDZR4OakSx596lzlVml9H7fpbtxJBD_K0s",
+      "auth_domain": "sorcery-prod-516315.firebaseapp.com",
+      "project_id": "sorcery-prod-516315",
+      "app_id": "1:288300549245:web:99db6939b0125df8a31d14",
+      "auth_emulator_host": null
+    },
+    "labs_url": "https://www.sorcery-labs.com",
+    "posthog": {
+      "key": "phc_kxFbUFX6Mm5N66dHQXvPhwdjyVFoNSHyaFey8gdhTxgc",
+      "host": "https://us.i.posthog.com",
+      "record": false,
+      "disable_session_recording": true,
+      "autocapture": false,
+      "capture_dead_clicks": false,
+      "rageclick": false,
+      "capture_exceptions": false,
+      "capture_pageview": false,
+      "person_profiles": "identified_only",
+      "persistence": "localStorage+cookie",
+      "opt_out_capturing_by_default": true
+    }
+  }
+}

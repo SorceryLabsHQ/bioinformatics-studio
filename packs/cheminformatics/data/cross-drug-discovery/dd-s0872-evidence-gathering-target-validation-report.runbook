@@ -1,0 +1,501 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a24bee92b0ad84c1",
+  "name": "dd-s0872-evidence-gathering-target-validation-report",
+  "meta": {
+    "created": "2026-12-06T15:17:36.047Z",
+    "modified": "2026-12-06T15:17:36.047Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Target symbol to gather validation evidence for",
+      "id": "tgt_query",
+      "params": {
+        "value": "CDK9"
+      },
+      "ref": "sys:data:string",
+      "title": "input_target_query",
+      "kind": "tool",
+      "label": "input_target_query",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Search OpenTargets for the target and its identifiers",
+      "id": "ot_search",
+      "params": {
+        "code": "def opentarget_search_targets(query='', limit=10):\n    import json as _json\n    from app.routes.ai_chat_agent.bio_fetchers import execute_database_operation\n\n    kwargs = {}\n    kwargs[\"query\"] = query\n    kwargs[\"limit\"] = int(limit)\n\n    res = execute_database_operation(\"opentarget\", \"search_targets\", **kwargs)\n    result = {\n        \"success\": bool(res.get(\"success\")) if isinstance(res, dict) else False,\n        \"result\": res.get(\"result\", res) if isinstance(res, dict) else res,\n        \"error\": res.get(\"error\", \"\") if isinstance(res, dict) else \"unexpected result\",\n    }\n    print(_json.dumps(result, indent=2, default=str))\n    return result\n\n_kw = {k: globals()[k] for k in ('query', 'limit') if k in globals()}\n_res = opentarget_search_targets(**_kw)\nglobals().update(_res if isinstance(_res, dict) else {'result': _res})\n",
+        "function_name": "opentarget_search_targets",
+        "limit": 10
+      },
+      "ref": "custom:node_ab5f4519",
+      "title": "OpenTargets \u2014 Search Targets",
+      "kind": "script",
+      "label": "OpenTargets \u2014 Search Targets",
+      "origin": "custom:node_ab5f4519",
+      "language": "python",
+      "in": [
+        {
+          "id": "query",
+          "name": "query",
+          "dtype": "string",
+          "description": "query parameter",
+          "role": "param"
+        },
+        {
+          "id": "limit",
+          "name": "limit",
+          "dtype": "int",
+          "description": "limit parameter",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "bool",
+          "description": "Whether the query succeeded"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "Raw result payload from OpenTargets.search_targets"
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "string",
+          "description": "Error message if the query failed"
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 138
+      }
+    },
+    {
+      "desc": "Literature query for the EuropePMC search",
+      "id": "lit_query",
+      "params": {
+        "value": "CDK9 inhibitors"
+      },
+      "ref": "sys:data:string",
+      "title": "input_europepmc_query",
+      "kind": "tool",
+      "label": "input_europepmc_query",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 328
+      }
+    },
+    {
+      "desc": "Search and fetch EuropePMC records for the target literature",
+      "id": "epmc",
+      "params": {
+        "code": "def europepmc_search(query=\"\", page_size=100, max_pages=1, email=\"\", response_file=\"\", timeout=20, base_url=\"https://www.ebi.ac.uk/europepmc/webservices/rest\", out_file=\"europepmc_results.csv\"):\n    \"\"\"Search Europe PMC's REST API and write one row per hit with full-text availability flags (isOpenAccess, inEPMC, inPMC, hasPDF) and citation counts, or parse a saved search response offline.\"\"\"\n    import os\n    import pandas as pd\n\n    page_size = int(page_size)\n    max_pages = int(max_pages)\n    timeout = float(timeout)\n    if not (1 <= page_size <= 1000):\n        raise ValueError(\"page_size must be 1-1000 (Europe PMC pageSize limit)\")\n    if not (1 <= max_pages <= 50):\n        raise ValueError(\"max_pages must be 1-50\")\n    if timeout <= 0:\n        raise ValueError(\"timeout must be positive seconds\")\n    if not query.strip() and not response_file:\n        raise ValueError(\"provide a query string, or set response_file to parse a saved Europe PMC search JSON offline\")\n    if response_file and not os.path.isfile(response_file):\n        raise ValueError(\"response_file is not a file: \" + str(response_file))\n\n    workdir = os.environ.get(\"SORCERY_WORK_DIR\", \".\")\n    def _out(p):\n        return p if os.path.isabs(p) else os.path.join(workdir, p)\n\n    FIELDS = [\"id\", \"source\", \"pmid\", \"pmcid\", \"doi\", \"title\", \"authorString\", \"journalTitle\",\n              \"journalVolume\", \"issue\", \"pageInfo\", \"pubYear\", \"pubType\", \"isOpenAccess\", \"inEPMC\",\n              \"inPMC\", \"hasPDF\", \"hasReferences\", \"hasSuppl\", \"citedByCount\", \"firstPublicationDate\"]\n\n    def _rows_from(payload):\n        return [dict((f, rec.get(f, \"\")) for f in FIELDS) for rec in (payload.get(\"resultList\") or {}).get(\"result\") or []]\n\n    rows = []\n    hit_count = 0\n    status = \"ok\"\n    if response_file:\n        import json\n        progress(20, \"parsing offline response\")\n        try:\n            payload = json.load(open(response_file, encoding=\"utf-8\"))\n        except Exception as exc:\n            raise ValueError(\"response_file is not valid JSON: \" + str(exc)) from exc\n        rows = _rows_from(payload)\n        hit_count = int(payload.get(\"hitCount\") or len(rows))\n        status = \"offline_response_file\"\n    else:\n        progress(10, \"querying Europe PMC\")\n        try:\n            import requests\n        except ImportError as exc:\n            raise RuntimeError(\"the requests package is required; run the literature pack install.sh first\") from exc\n        headers = {\"User-Agent\": \"genome-studio-literature-node/1.0\"}\n        cursor = \"*\"\n        for page in range(max_pages):\n            params = {\"query\": query, \"format\": \"json\", \"pageSize\": page_size, \"cursorMark\": cursor}\n            if email:\n                params[\"email\"] = email\n            try:\n                r = requests.get(base_url.rstrip(\"/\") + \"/search\", params=params, timeout=timeout, headers=headers)\n                r.raise_for_status()\n                payload = r.json()\n            except Exception as exc:\n                raise RuntimeError(\"Europe PMC search failed (offline or API error); supply a saved response JSON via response_file for offline work: \" + str(exc)) from exc\n            if page == 0:\n                hit_count = int(payload.get(\"hitCount\") or 0)\n            batch = _rows_from(payload)\n            rows.extend(batch)\n            nxt = payload.get(\"nextCursorMark\") or \"\"\n            if not batch or not nxt or nxt == cursor:\n                break\n            cursor = nxt\n            progress(10 + int(80 * (page + 1) / max_pages), \"page %d fetched\" % (page + 1))\n        if not rows and hit_count == 0:\n            status = \"no_hits\"\n\n    df = pd.DataFrame(rows, columns=FIELDS)\n    tpath = _out(out_file)\n    os.makedirs(os.path.dirname(os.path.abspath(tpath)), exist_ok=True)\n    df.to_csv(tpath, index=False)\n    progress(100, \"done\")\n    return {\n        \"table\": tpath,\n        \"n_results\": int(len(df)),\n        \"hit_count\": int(hit_count),\n        \"n_open_access\": int((df[\"isOpenAccess\"] == \"Y\").sum()) if len(df) else 0,\n        \"n_epmc_fulltext\": int((df[\"inEPMC\"] == \"Y\").sum()) if len(df) else 0,\n        \"n_with_pdf\": int((df[\"hasPDF\"] == \"Y\").sum()) if len(df) else 0,\n        \"status\": status,\n    }\n",
+        "function_name": "europepmc_search",
+        "max_pages": 2,
+        "out_file": "${WORKSPACE}/results/dd-s0872/epmc_results.csv",
+        "page_size": 25
+      },
+      "ref": "custom:node_lt0003",
+      "title": "EuropePMC: Search + Fetch",
+      "kind": "script",
+      "label": "EuropePMC: Search + Fetch",
+      "origin": "custom:node_lt0003",
+      "language": "python",
+      "in": [
+        {
+          "id": "query",
+          "name": "query",
+          "dtype": "string",
+          "description": "Europe PMC query syntax string",
+          "role": "param"
+        },
+        {
+          "id": "page_size",
+          "name": "page_size",
+          "dtype": "int",
+          "description": "results per page, max 1000",
+          "role": "param"
+        },
+        {
+          "id": "max_pages",
+          "name": "max_pages",
+          "dtype": "int",
+          "description": "pages to fetch with cursorMark pagination",
+          "role": "param"
+        },
+        {
+          "id": "email",
+          "name": "email",
+          "dtype": "string",
+          "description": "optional contact email",
+          "role": "param"
+        },
+        {
+          "id": "response_file",
+          "name": "response_file",
+          "dtype": "file",
+          "description": "offline mode: saved search JSON",
+          "role": "data"
+        },
+        {
+          "id": "timeout",
+          "name": "timeout",
+          "dtype": "int",
+          "description": "request timeout seconds",
+          "role": "param"
+        },
+        {
+          "id": "base_url",
+          "name": "base_url",
+          "dtype": "string",
+          "description": "Europe PMC REST base URL",
+          "role": "param"
+        },
+        {
+          "id": "out_file",
+          "name": "out_file",
+          "dtype": "file",
+          "description": "results CSV",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "table",
+          "name": "table",
+          "dtype": "file",
+          "description": "results CSV"
+        },
+        {
+          "id": "n_results",
+          "name": "n_results",
+          "dtype": "int",
+          "description": "rows written"
+        },
+        {
+          "id": "hit_count",
+          "name": "hit_count",
+          "dtype": "int",
+          "description": "total hits reported"
+        },
+        {
+          "id": "n_open_access",
+          "name": "n_open_access",
+          "dtype": "int",
+          "description": "hits flagged isOpenAccess"
+        },
+        {
+          "id": "n_epmc_fulltext",
+          "name": "n_epmc_fulltext",
+          "dtype": "int",
+          "description": "hits with EPMC full text"
+        },
+        {
+          "id": "n_with_pdf",
+          "name": "n_with_pdf",
+          "dtype": "int",
+          "description": "hits with PDF"
+        },
+        {
+          "id": "status",
+          "name": "status",
+          "dtype": "string",
+          "description": "ok|offline_response_file|no_hits"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 466
+      }
+    },
+    {
+      "desc": "Parse fetched article records into a clean table",
+      "id": "parse_efetch",
+      "params": {
+        "code": "def pubmed_parse_efetch(efetch_xml=\"\", out_file=\"pubmed_parsed.csv\"):\n    \"\"\"Parse a saved NCBI PubMed efetch XML file into a tidy article table \u2014 one row per PubmedArticle with pmid, doi, pmc, title, abstract (section labels preserved), authors, journal, year, MeSH terms and keywords.\"\"\"\n    import os\n    import pandas as pd\n\n    if not efetch_xml or not os.path.isfile(efetch_xml):\n        raise ValueError(\"efetch_xml is not a file: %r; wire a saved PubMed efetch XML (rettype=xml) file\" % str(efetch_xml))\n\n    workdir = os.environ.get(\"SORCERY_WORK_DIR\", \".\")\n    def _out(p):\n        return p if os.path.isabs(p) else os.path.join(workdir, p)\n\n    def _text(el):\n        return \"\".join(el.itertext()).strip() if el is not None else \"\"\n\n    progress(10, \"parsing efetch XML\")\n    import xml.etree.ElementTree as ET\n    try:\n        root = ET.parse(efetch_xml).getroot()\n    except ET.ParseError as exc:\n        raise ValueError(\"efetch_xml is not well-formed XML: \" + str(exc)) from exc\n    if root.tag != \"PubmedArticleSet\":\n        raise ValueError(\"expected a <PubmedArticleSet> root element \u2014 this parser reads NCBI PubMed efetch XML, got <%s>\" % root.tag)\n\n    rows = []\n    for art in root.findall(\".//PubmedArticle\"):\n        mc = art.find(\"MedlineCitation\")\n        if mc is None:\n            continue\n        pmid = (mc.findtext(\"PMID\") or \"\").strip()\n        article = mc.find(\"Article\")\n        if article is None:\n            continue\n        title = _text(article.find(\"ArticleTitle\"))\n        abs_parts = []\n        ab = article.find(\"Abstract\")\n        if ab is not None:\n            for at in ab.findall(\"AbstractText\"):\n                label = at.get(\"Label\") or at.get(\"NlmCategory\") or \"\"\n                body = _text(at)\n                if body:\n                    abs_parts.append((label + \": \" + body) if label else body)\n        abstract = \" \".join(abs_parts)\n        authors = []\n        alist = article.find(\"AuthorList\")\n        if alist is not None:\n            for au in alist.findall(\"Author\"):\n                coll = au.findtext(\"CollectiveName\")\n                if coll:\n                    authors.append(coll.strip())\n                    continue\n                last = (au.findtext(\"LastName\") or \"\").strip()\n                initials = (au.findtext(\"Initials\") or \"\").strip()\n                if last:\n                    authors.append((last + \" \" + initials).strip())\n        journal = (article.findtext(\"Journal/Title\") or \"\").strip()\n        iso = (article.findtext(\"Journal/ISOAbbreviation\") or \"\").strip()\n        year = (article.findtext(\"Journal/JournalIssue/PubDate/Year\") or \"\").strip()\n        if not year:\n            medline_date = (article.findtext(\"Journal/JournalIssue/PubDate/MedlineDate\") or \"\").strip()\n            year = medline_date[:4] if medline_date else \"\"\n        if not year:\n            year = (article.findtext(\"ArticleDate/Year\") or \"\").strip()\n        volume = (article.findtext(\"Journal/JournalIssue/Volume\") or \"\").strip()\n        issue = (article.findtext(\"Journal/JournalIssue/Issue\") or \"\").strip()\n        pages = (article.findtext(\"Pagination/MedlinePgn\") or \"\").strip()\n        ids = {}\n        pd_ = art.find(\"PubmedData\")\n        if pd_ is not None:\n            for aid in pd_.findall(\"ArticleIdList/ArticleId\"):\n                ids[aid.get(\"IdType\") or \"\"] = (aid.text or \"\").strip()\n        if not ids.get(\"doi\"):\n            for el in article.findall(\"ELocationID\"):\n                if el.get(\"EIdType\") == \"doi\" and (el.text or \"\").strip():\n                    ids[\"doi\"] = el.text.strip()\n                    break\n        mesh = []\n        for mh in mc.findall(\"MeshHeadingList/MeshHeading\"):\n            dn = mh.findtext(\"DescriptorName\")\n            if dn:\n                mesh.append(dn.strip())\n        kws = []\n        for kw in mc.findall(\"KeywordList/Keyword\"):\n            if kw.text and kw.text.strip():\n                kws.append(kw.text.strip())\n        ptypes = [(pt.text or \"\").strip() for pt in article.findall(\"PublicationTypeList/PublicationType\") if (pt.text or \"\").strip()]\n        rows.append({\n            \"pmid\": pmid, \"doi\": ids.get(\"doi\", \"\"), \"pmc\": ids.get(\"pmc\", \"\"),\n            \"title\": title, \"abstract\": abstract,\n            \"authors\": \"; \".join(authors), \"journal\": journal, \"iso_abbrev\": iso,\n            \"year\": year, \"volume\": volume, \"issue\": issue, \"pages\": pages,\n            \"mesh_terms\": \"; \".join(mesh), \"keywords\": \"; \".join(kws),\n            \"publication_types\": \"; \".join(ptypes),\n        })\n    if not rows:\n        raise ValueError(\"no <PubmedArticle> records parsed \u2014 check the file is a PubMed efetch XML with at least one article\")\n\n    df = pd.DataFrame(rows)\n    tpath = _out(out_file)\n    os.makedirs(os.path.dirname(os.path.abspath(tpath)), exist_ok=True)\n    df.to_csv(tpath, index=False)\n    progress(100, \"done\")\n    return {\n        \"table\": tpath,\n        \"n_articles\": int(len(df)),\n        \"n_with_abstract\": int((df[\"abstract\"].astype(str).str.len() > 0).sum()),\n        \"n_with_doi\": int((df[\"doi\"].astype(str).str.len() > 0).sum()),\n    }\n",
+        "function_name": "pubmed_parse_efetch",
+        "out_file": "${WORKSPACE}/results/dd-s0872/parsed_articles.csv"
+      },
+      "ref": "custom:node_lt0002",
+      "title": "PubMed: Parse efetch XML",
+      "kind": "script",
+      "label": "PubMed: Parse efetch XML",
+      "origin": "custom:node_lt0002",
+      "language": "python",
+      "in": [
+        {
+          "id": "efetch_xml",
+          "name": "efetch_xml",
+          "dtype": "file",
+          "description": "saved PubMed efetch XML (PubmedArticleSet)",
+          "role": "data"
+        },
+        {
+          "id": "out_file",
+          "name": "out_file",
+          "dtype": "file",
+          "description": "parsed articles CSV",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "table",
+          "name": "table",
+          "dtype": "file",
+          "description": "parsed articles CSV"
+        },
+        {
+          "id": "n_articles",
+          "name": "n_articles",
+          "dtype": "int",
+          "description": "articles parsed"
+        },
+        {
+          "id": "n_with_abstract",
+          "name": "n_with_abstract",
+          "dtype": "int",
+          "description": "articles with abstract"
+        },
+        {
+          "id": "n_with_doi",
+          "name": "n_with_doi",
+          "dtype": "int",
+          "description": "articles with DOI"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 786
+      }
+    },
+    {
+      "desc": "Deduplicate and funnel the literature records into an included set",
+      "id": "dedup",
+      "params": {
+        "code": "def literature_dedup_funnel(tables=\"\", id_columns=\"doi,pmid\", screen_include=\"\", screen_exclude=\"\", screen_fields=\"title,abstract\", case_sensitive=False, out_file=\"literature_screened.csv\", out_funnel=\"prisma_funnel.csv\", out_report=\"prisma_report.json\"):\n    \"\"\"Deduplicate literature-search result tables across databases (DOI/PMID/normalized-title keys with union-find merging) and apply title/abstract regex screening with full PRISMA-style funnel accounting: identified, duplicates removed, screened, excluded by reason, included.\"\"\"\n    import os, re, json\n    import pandas as pd\n\n    if not tables or not str(tables).strip():\n        raise ValueError(\"tables is required: comma-separated paths of literature search result CSVs (one per database/query)\")\n    paths = [p.strip() for p in str(tables).split(\",\") if p.strip()]\n    for p in paths:\n        if not os.path.isfile(p):\n            raise ValueError(\"tables entry is not a file: \" + p)\n    if len(paths) < 1:\n        raise ValueError(\"no input tables resolved from tables param\")\n\n    flags = 0 if case_sensitive else re.IGNORECASE\n    inc_re = None\n    exc_re = None\n    if screen_include:\n        try:\n            inc_re = re.compile(screen_include, flags)\n        except re.error as exc:\n            raise ValueError(\"screen_include is not a valid regex: \" + str(exc)) from exc\n    if screen_exclude:\n        try:\n            exc_re = re.compile(screen_exclude, flags)\n        except re.error as exc:\n            raise ValueError(\"screen_exclude is not a valid regex: \" + str(exc)) from exc\n\n    id_cols = [c.strip().lower() for c in str(id_columns).split(\",\") if c.strip()]\n    scr_fields = [c.strip().lower() for c in str(screen_fields).split(\",\") if c.strip()]\n\n    workdir = os.environ.get(\"SORCERY_WORK_DIR\", \".\")\n    def _out(p):\n        return p if os.path.isabs(p) else os.path.join(workdir, p)\n\n    progress(10, \"loading tables\")\n    frames = []\n    per_source = []\n    for p in paths:\n        try:\n            df = pd.read_csv(p, sep=None, engine=\"python\", dtype=str).fillna(\"\")\n        except Exception as exc:\n            raise ValueError(\"failed reading table %s: %s\" % (p, exc)) from exc\n        df.columns = [str(c).strip().lower() for c in df.columns]\n        if \"title\" not in df.columns:\n            raise ValueError(\"table %s has no 'title' column \u2014 literature tables need at least title plus optional doi/pmid\" % os.path.basename(p))\n        src = os.path.splitext(os.path.basename(p))[0]\n        df[\"_source\"] = src\n        per_source.append((src, len(df)))\n        frames.append(df)\n    all_df = pd.concat(frames, ignore_index=True).fillna(\"\")\n    n_identified = len(all_df)\n    if n_identified == 0:\n        raise ValueError(\"input tables contain zero rows total\")\n\n    def norm_doi(v):\n        v = str(v).strip().lower()\n        for pre in (\"https://doi.org/\", \"http://doi.org/\", \"http://dx.doi.org/\", \"https://dx.doi.org/\", \"doi:\"):\n            if v.startswith(pre):\n                v = v[len(pre):]\n        return v.strip()\n    def norm_pmid(v):\n        return re.sub(r\"\\D\", \"\", str(v))\n    def norm_title(v):\n        return re.sub(r\"[^a-z0-9]+\", \"\", str(v).lower())\n\n    progress(30, \"deduplicating\")\n    parent = list(range(n_identified))\n    def find(x):\n        while parent[x] != x:\n            parent[x] = parent[parent[x]]\n            x = parent[x]\n        return x\n    def union(a, b):\n        ra, rb = find(a), find(b)\n        if ra != rb:\n            parent[max(ra, rb)] = min(ra, rb)\n\n    seen_keys = {}\n    rows = all_df.to_dict(\"records\")\n    for i, rec in enumerate(rows):\n        keys = []\n        for col in id_cols:\n            if col in (\"doi\",):\n                v = norm_doi(rec.get(\"doi\", \"\"))\n            elif col in (\"pmid\", \"pubmed\"):\n                v = norm_pmid(rec.get(col, \"\"))\n            else:\n                v = str(rec.get(col, \"\")).strip().lower()\n            if v:\n                keys.append((col, v))\n        tv = norm_title(rec.get(\"title\", \"\"))\n        if tv:\n            keys.append((\"title\", tv))\n        for k in keys:\n            if k in seen_keys:\n                union(i, seen_keys[k])\n            else:\n                seen_keys[k] = i\n\n    groups = {}\n    for i in range(n_identified):\n        groups.setdefault(find(i), []).append(i)\n\n    data_cols = [c for c in all_df.columns if not c.startswith(\"_\")]\n    merged = []\n    for root_idx in sorted(groups):\n        members = sorted(groups[root_idx])\n        out = {}\n        for c in data_cols:\n            val = \"\"\n            for mi in members:\n                v = str(rows[mi].get(c, \"\") or \"\").strip()\n                if v:\n                    val = v\n                    break\n            out[c] = val\n        srcs = []\n        for mi in members:\n            s = rows[mi][\"_source\"]\n            if s not in srcs:\n                srcs.append(s)\n        out[\"sources\"] = \";\".join(srcs)\n        out[\"n_copies\"] = len(members)\n        merged.append(out)\n    n_unique = len(merged)\n    n_dups = n_identified - n_unique\n\n    progress(60, \"screening\")\n    if (inc_re or exc_re) and scr_fields:\n        missing = [c for c in scr_fields if c not in data_cols]\n        if missing and all(c not in data_cols for c in scr_fields):\n            raise ValueError(\"none of the screen_fields %s exist in the input tables (columns present: %s)\" % (scr_fields, data_cols[:15]))\n\n    n_inc_missing = 0\n    n_exc_match = 0\n    for rec in merged:\n        hay = \" \".join(str(rec.get(c, \"\") or \"\") for c in scr_fields)\n        rec[\"screen_status\"] = \"included\"\n        rec[\"exclude_reason\"] = \"\"\n        if inc_re is not None and not inc_re.search(hay):\n            rec[\"screen_status\"] = \"excluded\"\n            rec[\"exclude_reason\"] = \"no_include_match\"\n            n_inc_missing += 1\n        elif exc_re is not None and exc_re.search(hay):\n            rec[\"screen_status\"] = \"excluded\"\n            rec[\"exclude_reason\"] = \"exclude_match\"\n            n_exc_match += 1\n    n_included = sum(1 for r in merged if r[\"screen_status\"] == \"included\")\n\n    out_df = pd.DataFrame(merged)\n    tpath = _out(out_file)\n    os.makedirs(os.path.dirname(os.path.abspath(tpath)), exist_ok=True)\n    out_df.to_csv(tpath, index=False)\n\n    funnel_rows = [{\"stage\": \"records_identified_total\", \"count\": n_identified, \"detail\": \"all input rows before dedup\"}]\n    for src, n in per_source:\n        funnel_rows.append({\"stage\": \"records_identified_\" + src, \"count\": int(n), \"detail\": \"source table\"})\n    funnel_rows += [\n        {\"stage\": \"records_removed_duplicates\", \"count\": int(n_dups), \"detail\": \"merged by doi/pmid/normalized-title keys\"},\n        {\"stage\": \"records_screened\", \"count\": int(n_unique), \"detail\": \"unique records entering title/abstract screening\"},\n        {\"stage\": \"records_excluded_no_include_match\", \"count\": int(n_inc_missing), \"detail\": \"screen_include regex absent\" if inc_re else \"screen_include not applied\"},\n        {\"stage\": \"records_excluded_exclude_match\", \"count\": int(n_exc_match), \"detail\": \"screen_exclude regex present\" if exc_re else \"screen_exclude not applied\"},\n        {\"stage\": \"reports_included\", \"count\": int(n_included), \"detail\": \"final included after dedup + screening\"},\n    ]\n    fdf = pd.DataFrame(funnel_rows)\n    fpath = _out(out_funnel)\n    fdf.to_csv(fpath, index=False)\n\n    report = {\n        \"funnel\": funnel_rows,\n        \"params\": {\"tables\": paths, \"id_columns\": id_cols, \"screen_include\": screen_include,\n                   \"screen_exclude\": screen_exclude, \"screen_fields\": scr_fields,\n                   \"case_sensitive\": bool(case_sensitive)},\n        \"n_identified\": int(n_identified),\n        \"n_unique\": int(n_unique),\n        \"n_duplicates_removed\": int(n_dups),\n        \"n_included\": int(n_included),\n        \"n_excluded\": int(n_unique - n_included),\n    }\n    rpath = _out(out_report)\n    with open(rpath, \"w\") as fh:\n        json.dump(report, fh, indent=2)\n    progress(100, \"done\")\n    return {\n        \"table\": tpath,\n        \"funnel\": fpath,\n        \"report\": rpath,\n        \"n_identified\": int(n_identified),\n        \"n_unique\": int(n_unique),\n        \"n_duplicates_removed\": int(n_dups),\n        \"n_included\": int(n_included),\n        \"n_excluded\": int(n_unique - n_included),\n    }\n",
+        "function_name": "literature_dedup_funnel",
+        "id_columns": "doi,title",
+        "out_file": "${WORKSPACE}/results/dd-s0872/included_articles.csv",
+        "out_funnel": "${WORKSPACE}/results/dd-s0872/funnel.json",
+        "out_report": "${WORKSPACE}/results/dd-s0872/funnel_report.md"
+      },
+      "ref": "custom:node_lt0007",
+      "title": "Literature: Dedup/Funnel",
+      "kind": "script",
+      "label": "Literature: Dedup/Funnel",
+      "origin": "custom:node_lt0007",
+      "language": "python",
+      "in": [
+        {
+          "id": "tables",
+          "name": "tables",
+          "dtype": "string",
+          "description": "comma-separated search-result CSVs, one per database/query",
+          "role": "param"
+        },
+        {
+          "id": "id_columns",
+          "name": "id_columns",
+          "dtype": "string",
+          "description": "priority-ordered id columns for dedup keys (normalized title is always a fallback)",
+          "role": "param"
+        },
+        {
+          "id": "screen_include",
+          "name": "screen_include",
+          "dtype": "string",
+          "description": "optional regex a record must match in screen_fields to stay included",
+          "role": "param"
+        },
+        {
+          "id": "screen_exclude",
+          "name": "screen_exclude",
+          "dtype": "string",
+          "description": "optional regex excluding a record on match",
+          "role": "param"
+        },
+        {
+          "id": "screen_fields",
+          "name": "screen_fields",
+          "dtype": "string",
+          "description": "comma-separated columns concatenated as the screening haystack",
+          "role": "param"
+        },
+        {
+          "id": "case_sensitive",
+          "name": "case_sensitive",
+          "dtype": "bool",
+          "description": "screening regex case sensitivity",
+          "role": "param"
+        },
+        {
+          "id": "out_file",
+          "name": "out_file",
+          "dtype": "file",
+          "description": "merged+screened records CSV",
+          "role": "sink"
+        },
+        {
+          "id": "out_funnel",
+          "name": "out_funnel",
+          "dtype": "file",
+          "description": "PRISMA funnel CSV",
+          "role": "sink"
+        },
+        {
+          "id": "out_report",
+          "name": "out_report",
+          "dtype": "file",
+          "description": "funnel JSON report",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "table",
+          "name": "table",
+          "dtype": "file",
+          "description": "merged+screened records CSV"
+        },
+        {
+          "id": "funnel",
+          "name": "funnel",
+          "dtype": "file",
+          "description": "PRISMA funnel CSV"
+        },
+        {
+          "id": "report",
+          "name": "report",
+          "dtype": "file",
+          "description": "funnel JSON"
+        },
+        {
+          "id": "n_identified",
+          "name": "n_identified",
+          "dtype": "int",
+          "description": "input rows total"
+        },
+        {
+          "id": "n_unique",
+          "name": "n_unique",
+          "dtype": "int",
+          "description": "unique records after dedup"
+        },
+        {
+          "id": "n_duplicates_removed",
+          "name": "n_duplicates_removed",
+          "dtype": "int",
+          "description": "duplicate copies removed"
+        },
+        {
+          "id": "n_included",
+          "name": "n_included",
+          "dtype": "int",
+          "description": "records passing screening"
+        },
+        {
+          "id": "n_excluded",
+          "name": "n_excluded",
+          "dtype": "int",
+          "description": "records excluded in screening"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "x",
+          "name": "x",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 1028
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "tgt_query.value",
+      "to": "ot_search.query"
+    },
+    {
+      "from": "lit_query.value",
+      "to": "epmc.query"
+    },
+    {
+      "from": "epmc.table",
+      "to": "parse_efetch.efetch_xml"
+    },
+    {
+      "from": "parse_efetch.table",
+      "to": "dedup.tables"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

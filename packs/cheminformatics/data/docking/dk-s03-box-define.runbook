@@ -1,0 +1,217 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a243fe18573bb4b3",
+  "name": "dk-s03-box-define",
+  "meta": {
+    "created": "2026-12-05T02:17:35.575Z",
+    "modified": "2026-12-05T02:17:35.575Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Define Mpro docking box around catalytic-site residues",
+      "id": "box",
+      "ref": "custom:node_7357ba3c",
+      "kind": "script",
+      "title": "Docking: Compute Search Box",
+      "label": "Docking: Compute Search Box",
+      "origin": "custom:node_7357ba3c",
+      "language": "python",
+      "in": [
+        {
+          "id": "mode",
+          "name": "mode",
+          "dtype": "string",
+          "description": "ligand \u2014 ligand | residues | manual",
+          "role": "param"
+        },
+        {
+          "id": "ligand_file",
+          "name": "ligand_file",
+          "dtype": "file",
+          "description": "data/1iep_ligand.sdf \u2014 reference ligand for mode=ligand (sdf/mol2/pdb/pdbqt)",
+          "role": "data"
+        },
+        {
+          "id": "receptor_pdb",
+          "name": "receptor_pdb",
+          "dtype": "file",
+          "description": "data/1iep_receptorH.pdb \u2014 receptor for mode=residues",
+          "role": "data"
+        },
+        {
+          "id": "residues",
+          "name": "residues",
+          "dtype": "string",
+          "description": "A:315,A:286 \u2014 chain:resno pairs for mode=residues ('315,286' = any chain)",
+          "role": "param"
+        },
+        {
+          "id": "padding",
+          "name": "padding",
+          "dtype": "float",
+          "description": "5.0 \u2014 \u00c5 added on every side in ligand/residues modes",
+          "role": "param"
+        },
+        {
+          "id": "center",
+          "name": "center",
+          "dtype": "list",
+          "description": "[15.1, 54.0, 17.1] \u2014 box centre x,y,z for mode=manual",
+          "role": "data"
+        },
+        {
+          "id": "size",
+          "name": "size",
+          "dtype": "list",
+          "description": "[22, 22, 22] \u2014 box size x,y,z (\u00c5) for mode=manual; vina caps each side at 30",
+          "role": "data"
+        },
+        {
+          "id": "output_prefix",
+          "name": "output_prefix",
+          "dtype": "string",
+          "description": "out/docking/box \u2014 writes <prefix>.txt (vina config) and <prefix>.pdb (wireframe)",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "center",
+          "name": "center",
+          "dtype": "list",
+          "description": "[15.107, 53.977, 17.143] \u2014 box centre coordinates"
+        },
+        {
+          "id": "size",
+          "name": "size",
+          "dtype": "int",
+          "description": "[20.2, 28.6, 25.2] \u2014 box dimensions in \u00c5"
+        },
+        {
+          "id": "box_file",
+          "name": "box_file",
+          "dtype": "file",
+          "description": "out/docking/box.txt \u2014 vina box config, feed to Vina Docking 'BOX_CONFIG'"
+        },
+        {
+          "id": "box_pdb",
+          "name": "box_pdb",
+          "dtype": "file",
+          "description": "out/docking/box.pdb \u2014 wireframe cube for visualization"
+        },
+        {
+          "id": "ngl_structure",
+          "name": "ngl_structure",
+          "dtype": "dict",
+          "description": "{\"file_path\": \".../box.pdb\", \"representation\": \"line\", \"options\": {\"colorValue\": \"yellow\"}} \u2014 connect to NGL Viewer 'structures' input"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "vals",
+          "name": "vals",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "coords",
+          "name": "coords",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def compute_docking_box(mode=\"ligand\", ligand_file=\"\", receptor_pdb=\"\", residues=\"\",\n                        padding=5.0, center=None, size: list=None, output_prefix=\"out/docking/box\"):\n    import os, json\n\n    def _parse_vec(v, name):\n        if v is None or (isinstance(v, str) and not v.strip()):\n            return None\n        if isinstance(v, str):\n            v = v.strip().strip(\"[]()\").replace(\" \", \"\")\n            v = [x for x in v.split(\",\") if x]\n        vals = [float(x) for x in v]\n        if len(vals) != 3:\n            raise ValueError(name + \" needs exactly 3 numbers, e.g. [15.1, 54.0, 17.1]\")\n        return vals\n\n    def _coords_from_file(path):\n        ext = os.path.splitext(str(path))[1].lower()\n        coords = []\n        if ext == \".sdf\":\n            lines = open(path).read().splitlines()\n            natoms = int(lines[3][0:3])\n            for l in lines[4:4 + natoms]:\n                coords.append((float(l[0:10]), float(l[10:20]), float(l[20:30])))\n        elif ext == \".mol2\":\n            in_atoms = False\n            for l in open(path):\n                if l.startswith(\"@<TRIPOS>ATOM\"):\n                    in_atoms = True\n                    continue\n                if l.startswith(\"@<TRIPOS>\") and in_atoms:\n                    break\n                if in_atoms and l.strip():\n                    p = l.split()\n                    coords.append((float(p[2]), float(p[3]), float(p[4])))\n        else:  # pdb / pdbqt / ent\n            for l in open(path):\n                if l.startswith((\"ATOM\", \"HETATM\")):\n                    coords.append((float(l[30:38]), float(l[38:46]), float(l[46:54])))\n        if not coords:\n            raise ValueError(\"No coordinates could be parsed from \" + str(path))\n        return coords\n\n    def _residue_coords(path, res_spec):\n        wanted = set()\n        for tok in str(res_spec).replace(\";\", \",\").split(\",\"):\n            tok = tok.strip()\n            if not tok:\n                continue\n            if \":\" in tok:\n                ch, num = tok.split(\":\", 1)\n                wanted.add((ch.strip(), num.strip()))\n            else:\n                wanted.add((\"\", tok))\n        coords = []\n        for l in open(path):\n            if not l.startswith((\"ATOM\", \"HETATM\")):\n                continue\n            ch, num = l[21].strip(), l[22:26].strip()\n            if (ch, num) in wanted or (\"\", num) in wanted:\n                coords.append((float(l[30:38]), float(l[38:46]), float(l[46:54])))\n        if not coords:\n            raise ValueError(\"No atoms matched residues '%s' in %s\" % (res_spec, path))\n        return coords\n\n    mode = str(mode).strip().lower()\n    pad = float(padding)\n\n    if mode == \"manual\":\n        c = _parse_vec(center, \"center\")\n        s = _parse_vec(size, \"size\")\n        if not c or not s:\n            raise ValueError(\"mode=manual needs center and size, e.g. [15.1, 54.0, 17.1] and [20, 20, 20]\")\n    else:\n        if mode == \"ligand\":\n            if not ligand_file:\n                raise ValueError(\"mode=ligand needs ligand_file (sdf/mol2/pdb/pdbqt)\")\n            coords = _coords_from_file(ligand_file)\n        elif mode == \"residues\":\n            if not receptor_pdb or not residues:\n                raise ValueError(\"mode=residues needs receptor_pdb and residues, e.g. 'A:42,A:84'\")\n            coords = _residue_coords(receptor_pdb, residues)\n        else:\n            raise ValueError(\"mode must be 'ligand', 'residues' or 'manual'\")\n        xs = [p[0] for p in coords]\n        ys = [p[1] for p in coords]\n        zs = [p[2] for p in coords]\n        c = [(min(xs) + max(xs)) / 2.0, (min(ys) + max(ys)) / 2.0, (min(zs) + max(zs)) / 2.0]\n        s = [(max(xs) - min(xs)) + 2 * pad,\n             (max(ys) - min(ys)) + 2 * pad,\n             (max(zs) - min(zs)) + 2 * pad]\n\n    c = [round(v, 3) for v in c]\n    s = [round(v, 3) for v in s]\n\n    out_dir = os.path.dirname(str(output_prefix))\n    if out_dir:\n        os.makedirs(out_dir, exist_ok=True)\n    box_txt = os.path.abspath(str(output_prefix) + \".txt\")\n    box_pdb = os.path.abspath(str(output_prefix) + \".pdb\")\n\n    with open(box_txt, \"w\") as fh:\n        fh.write(\"center_x = %.3f\\ncenter_y = %.3f\\ncenter_z = %.3f\\n\" % tuple(c))\n        fh.write(\"size_x = %.3f\\nsize_y = %.3f\\nsize_z = %.3f\\n\" % tuple(s))\n\n    # Wireframe PDB: 8 corner atoms + centre atom + 12 CONECT edges, so NGL\n    # 'line' representation renders the box as a cube.\n    hx, hy, hz = (v / 2.0 for v in s)\n    corners = [(c[0] + dx, c[1] + dy, c[2] + dz)\n               for dx in (-hx, hx) for dy in (-hy, hy) for dz in (-hz, hz)]\n    edges = [(i + 1, j + 1) for i in range(8) for j in range(i + 1, 8)\n             if bin(i ^ j).count(\"1\") == 1]\n    with open(box_pdb, \"w\") as fh:\n        for i, (x, y, z) in enumerate(corners, 1):\n            fh.write(\"ATOM  %5d   Ne BOX X   1    %8.3f%8.3f%8.3f  1.00 10.00          Ne\\n\" % (i, x, y, z))\n        fh.write(\"ATOM  %5d   Xe BOX X   1    %8.3f%8.3f%8.3f  1.00 10.00          Xe\\n\" % (9, c[0], c[1], c[2]))\n        for a, b in edges:\n            fh.write(\"CONECT%5d%5d\\n\" % (a, b))\n        fh.write(\"END\\n\")\n\n    print(\"Box center %s  size %s\" % (c, s))\n    result = {\n        \"center\": c,\n        \"size\": s,\n        \"box_file\": box_txt,\n        \"box_pdb\": box_pdb,\n        \"ngl_structure\": {\n            \"file_path\": box_pdb,\n            \"file_type\": \"pdb\",\n            \"representation\": \"line\",\n            \"name\": \"docking box\",\n            \"options\": {\"colorScheme\": \"uniform\", \"colorValue\": \"yellow\"},\n        },\n    }\n    print(json.dumps(result, indent=2, default=str))\n    return result\n",
+        "function_name": "compute_docking_box",
+        "mode": "ligand",
+        "residues": "HIS41,CYS145,HIS163,GLU166,MET165,THR25,ASN142,GLY143,SER144,LEU167,PRO168,ALA191,GLN192",
+        "padding": 5,
+        "output_prefix": "${WORKSPACE}/data/docking-dataset/results/short/dk-s03-box-define/box"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "receptor_pdb_in",
+      "ref": "sys:data:string",
+      "title": "Receptor PDB (6lu7)",
+      "desc": "Prepared Mpro receptor for residue-mode box checks",
+      "params": {
+        "value": "${WORKSPACE}/data/docking-dataset/inputs/receptors/6lu7_protein.pdb"
+      },
+      "kind": "tool",
+      "label": "Receptor PDB (6lu7)",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 384
+      }
+    },
+    {
+      "id": "cocrystal_lig_in",
+      "ref": "sys:data:string",
+      "title": "Co-crystal Ligand SDF (N3)",
+      "desc": "Reference ligand defining the box centre in ligand mode",
+      "params": {
+        "value": "${WORKSPACE}/data/docking-dataset/inputs/ligands/n3_cocrystal.sdf"
+      },
+      "kind": "tool",
+      "label": "Co-crystal Ligand SDF (N3)",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 522
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "receptor_pdb_in.value",
+      "to": "box.receptor_pdb"
+    },
+    {
+      "from": "cocrystal_lig_in.value",
+      "to": "box.ligand_file"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

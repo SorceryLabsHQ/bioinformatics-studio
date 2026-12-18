@@ -1,0 +1,119 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a243ee995e48477a",
+  "name": "rd-s05-tautomer-scan",
+  "meta": {
+    "created": "2026-12-05T02:00:40.030Z",
+    "modified": "2026-12-05T02:00:40.030Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Dopamine SMILES for tautomer enumeration",
+      "id": "in_smiles",
+      "ref": "sys:data:string",
+      "title": "dopamine_smiles",
+      "kind": "tool",
+      "label": "dopamine_smiles",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "NCCc1ccc(O)c(O)c1"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Enumerate tautomers of dopamine",
+      "id": "taut",
+      "ref": "custom:node_ace29388",
+      "title": "Enumerate Tautomers",
+      "kind": "script",
+      "label": "Enumerate Tautomers",
+      "origin": "custom:node_ace29388",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        },
+        {
+          "id": "max_tautomers",
+          "name": "max_tautomers",
+          "dtype": "int",
+          "description": "Maximum number of tautomers to enumerate",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "tautomers",
+          "name": "tautomers",
+          "dtype": "list",
+          "description": "SMILES of all tautomers found"
+        },
+        {
+          "id": "canonical_tautomer",
+          "name": "canonical_tautomer",
+          "dtype": "string",
+          "description": "Canonical tautomer SMILES"
+        },
+        {
+          "id": "num_tautomers",
+          "name": "num_tautomers",
+          "dtype": "int",
+          "description": "Number of tautomers found"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def enumerate_tautomers(smiles=\"\", max_tautomers=1000):\n    from rdkit import Chem\n    from rdkit.Chem.MolStandardize import rdMolStandardize\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    enumerator = rdMolStandardize.TautomerEnumerator()\n    enumerator.SetMaxTautomers(int(max_tautomers))\n    tauts = sorted({Chem.MolToSmiles(t) for t in enumerator.Enumerate(mol)})\n    canon = Chem.MolToSmiles(rdMolStandardize.CanonicalTautomer(mol))\n\n    result = {\"tautomers\": tauts, \"canonical_tautomer\": canon, \"num_tautomers\": len(tauts)}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "enumerate_tautomers",
+        "max_tautomers": 8
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "in_smiles.value",
+      "to": "taut.smiles"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

@@ -1,0 +1,232 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a248a554a3f8ff7b",
+  "name": "db-s02-uniprot-gene-entry",
+  "meta": {
+    "created": "2026-12-05T23:58:44.387Z",
+    "modified": "2026-12-05T23:58:44.387Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "id": "gene_in",
+      "ref": "sys:data:string",
+      "title": "gene_symbol",
+      "desc": "Human gene symbol to look up in UniProt",
+      "params": {
+        "value": "BRCA1"
+      },
+      "kind": "tool",
+      "label": "gene_symbol",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "search",
+      "ref": "custom:node_5ecd0f23",
+      "title": "UniProt \u2014 Search By Gene",
+      "desc": "Search UniProt for the gene's reviewed entries",
+      "params": {
+        "code": "def uniprot_search_by_gene(gene_symbol='', organism='9606'):\n    import json as _json\n    from app.routes.ai_chat_agent.bio_fetchers import execute_database_operation\n\n    kwargs = {}\n    kwargs[\"gene_symbol\"] = gene_symbol\n    kwargs[\"organism\"] = organism\n\n    res = execute_database_operation(\"uniprot\", \"search_by_gene\", **kwargs)\n    result = {\n        \"success\": bool(res.get(\"success\")) if isinstance(res, dict) else False,\n        \"result\": res.get(\"result\", res) if isinstance(res, dict) else res,\n        \"error\": res.get(\"error\", \"\") if isinstance(res, dict) else \"unexpected result\",\n    }\n    print(_json.dumps(result, indent=2, default=str))\n    return result\n\n_kw = {k: globals()[k] for k in ('gene_symbol', 'organism') if k in globals()}\n_res = uniprot_search_by_gene(**_kw)\nglobals().update(_res if isinstance(_res, dict) else {'result': _res})\n",
+        "function_name": "uniprot_search_by_gene",
+        "organism": "9606"
+      },
+      "kind": "script",
+      "label": "UniProt \u2014 Search By Gene",
+      "origin": "custom:node_5ecd0f23",
+      "language": "python",
+      "in": [
+        {
+          "id": "gene_symbol",
+          "name": "gene_symbol",
+          "dtype": "string",
+          "description": "gene_symbol parameter",
+          "role": "param"
+        },
+        {
+          "id": "organism",
+          "name": "organism",
+          "dtype": "string",
+          "description": "organism parameter",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "bool",
+          "description": "Whether the query succeeded"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "Raw result payload from UniProt.search_by_gene"
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "string",
+          "description": "Error message if the query failed"
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 138
+      }
+    },
+    {
+      "id": "pick_acc",
+      "kind": "script",
+      "ref": "sys:script:python",
+      "label": "Pick UniProt Accession",
+      "params": {
+        "code": "def pick_accession(result=None, success=None):\n    import json\n    acc = None\n    r = result\n    if isinstance(r, dict):\n        for key in (\"accession\", \"primaryAccession\", \"accessions\", \"results\"):\n            if key in r:\n                v = r[key]\n                if isinstance(v, str):\n                    acc = v\n                elif isinstance(v, list) and v:\n                    first = v[0]\n                    acc = first.get(\"primaryAccession\") if isinstance(first, dict) else first\n                break\n    elif isinstance(r, list) and r:\n        first = r[0]\n        acc = first.get(\"primaryAccession\") if isinstance(first, dict) else first\n    if not acc:\n        raise ValueError(f\"no accession found in search result: {json.dumps(result, default=str)[:200]}\")\n    out = {\"accession\": acc, \"success\": bool(success)}\n    print(json.dumps(out, indent=2))\n    return out",
+        "function_name": "pick_accession"
+      },
+      "tags": [],
+      "tunables": [],
+      "env": {},
+      "in": [
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "",
+          "role": "data"
+        },
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "any",
+          "description": "",
+          "role": "data"
+        }
+      ],
+      "out": [
+        {
+          "id": "accession",
+          "name": "accession",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "out",
+          "name": "out",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "description": "Adapter: extract the first reviewed accession from the search result payload",
+      "title": "Pick UniProt Accession",
+      "language": "python",
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 328
+      }
+    },
+    {
+      "id": "get_entry",
+      "ref": "custom:node_49c5aa0b",
+      "title": "UniProt \u2014 Get Entry",
+      "desc": "Fetch the full UniProt entry for the resolved accession",
+      "kind": "script",
+      "label": "UniProt \u2014 Get Entry",
+      "origin": "custom:node_49c5aa0b",
+      "language": "python",
+      "in": [
+        {
+          "id": "accession",
+          "name": "accession",
+          "dtype": "string",
+          "description": "accession parameter",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "bool",
+          "description": "Whether the query succeeded"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "Raw result payload from UniProt.get_entry"
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "string",
+          "description": "Error message if the query failed"
+        }
+      ],
+      "params": {
+        "code": "def uniprot_get_entry(accession=''):\n    import json as _json\n    from app.routes.ai_chat_agent.bio_fetchers import execute_database_operation\n\n    kwargs = {}\n    kwargs[\"accession\"] = accession\n\n    res = execute_database_operation(\"uniprot\", \"get_entry\", **kwargs)\n    result = {\n        \"success\": bool(res.get(\"success\")) if isinstance(res, dict) else False,\n        \"result\": res.get(\"result\", res) if isinstance(res, dict) else res,\n        \"error\": res.get(\"error\", \"\") if isinstance(res, dict) else \"unexpected result\",\n    }\n    print(_json.dumps(result, indent=2, default=str))\n    return result\n\n_kw = {k: globals()[k] for k in ('accession',) if k in globals()}\n_res = uniprot_get_entry(**_kw)\nglobals().update(_res if isinstance(_res, dict) else {'result': _res})\n",
+        "function_name": "uniprot_get_entry"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 582
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "gene_in.value",
+      "to": "search.gene_symbol"
+    },
+    {
+      "from": "search.result",
+      "to": "pick_acc.result"
+    },
+    {
+      "from": "search.success",
+      "to": "pick_acc.success"
+    },
+    {
+      "from": "pick_acc.accession",
+      "to": "get_entry.accession"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

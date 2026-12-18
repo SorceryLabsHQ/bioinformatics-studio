@@ -1,0 +1,205 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a243f0462f2a2aeb",
+  "name": "rd-m08-series-mcs",
+  "meta": {
+    "created": "2026-12-05T02:02:29.807Z",
+    "modified": "2026-12-05T02:02:29.807Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Path to the 10-member benzamide analog series",
+      "id": "benz_path",
+      "ref": "sys:data:string",
+      "title": "benzamide_series_path",
+      "kind": "tool",
+      "label": "benzamide_series_path",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "${WORKSPACE}/data/rdkit-dataset/inputs/benzamide_series.smi"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Read the benzamide analog series",
+      "id": "read_series",
+      "ref": "custom:node_0fbab288",
+      "title": "Read Series",
+      "kind": "script",
+      "label": "Read Series",
+      "origin": "custom:node_0fbab288",
+      "language": "python",
+      "in": [
+        {
+          "id": "file_path",
+          "name": "file_path",
+          "dtype": "file",
+          "description": "Path to an .sdf/.sd, .smi, .csv or .tsv molecule file",
+          "role": "data"
+        },
+        {
+          "id": "smiles_column",
+          "name": "smiles_column",
+          "dtype": "string",
+          "description": "Header name of the SMILES column (CSV/TSV inputs)",
+          "role": "param"
+        },
+        {
+          "id": "name_column",
+          "name": "name_column",
+          "dtype": "string",
+          "description": "Header name of the name column (optional)",
+          "role": "param"
+        },
+        {
+          "id": "delimiter",
+          "name": "delimiter",
+          "dtype": "string",
+          "description": "Column delimiter override (e.g. ',' or tab); auto-detected from extension when empty",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "records",
+          "name": "records",
+          "dtype": "list",
+          "description": "List of record dicts: smiles + all properties from the file"
+        },
+        {
+          "id": "smiles_list",
+          "name": "smiles_list",
+          "dtype": "list",
+          "description": "Canonical SMILES for every record"
+        },
+        {
+          "id": "num_records",
+          "name": "num_records",
+          "dtype": "int",
+          "description": "Number of molecules read"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def read_molecule_file(file_path=\"\", smiles_column=\"smiles\", name_column=\"\", delimiter=\"\"):\n    import os\n    import csv\n    from rdkit import Chem\n\n    ext = os.path.splitext(file_path)[1].lower()\n    records = []\n\n    if ext in (\".sdf\", \".sd\"):\n        for mol in Chem.SDMolSupplier(file_path):\n            if mol is None:\n                continue\n            rec = mol.GetPropsAsDict()\n            rec[\"smiles\"] = Chem.MolToSmiles(mol)\n            rec[\"molblock\"] = Chem.MolToMolBlock(mol)\n            records.append(rec)\n    else:\n        with open(file_path, newline=\"\") as f:\n            lines = [ln for ln in f.read().splitlines() if ln.strip()]\n        if lines:\n            delim = delimiter\n            if not delim:\n                delim = \"\\t\" if ext == \".tsv\" else (\",\" if ext == \".csv\" else \" \")\n            if delim == \"\\\\t\":\n                delim = \"\\t\"\n            rows = list(csv.reader(lines, delimiter=delim))\n            header = None\n            if rows and smiles_column in [c.strip() for c in rows[0]]:\n                header = [c.strip() for c in rows[0]]\n                rows = rows[1:]\n            for row in rows:\n                if not row:\n                    continue\n                rec = {}\n                if header:\n                    rec = {header[i]: row[i] for i in range(min(len(header), len(row)))}\n                    smi = rec.get(smiles_column, row[0])\n                else:\n                    smi = row[0].strip()\n                    if len(row) > 1:\n                        rec[\"name\"] = row[1].strip()\n                mol = Chem.MolFromSmiles(smi)\n                if mol is None:\n                    continue\n                rec[\"smiles\"] = Chem.MolToSmiles(mol)\n                records.append(rec)\n\n    result = {\n        \"records\": records,\n        \"smiles_list\": [r[\"smiles\"] for r in records],\n        \"num_records\": len(records),\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "read_molecule_file"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Find the MCS shared by all 10 benzamide analogs",
+      "id": "mcs",
+      "ref": "custom:node_0245e941",
+      "title": "Find Maximum Common Substructure",
+      "kind": "script",
+      "label": "Find Maximum Common Substructure",
+      "origin": "custom:node_0245e941",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles_list",
+          "name": "smiles_list",
+          "dtype": "list",
+          "description": "Two or more SMILES to compare",
+          "role": "data"
+        },
+        {
+          "id": "timeout",
+          "name": "timeout",
+          "dtype": "int",
+          "description": "Seconds before returning the best-so-far MCS",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "smarts",
+          "name": "smarts",
+          "dtype": "string",
+          "description": "SMARTS of the maximum common substructure"
+        },
+        {
+          "id": "num_atoms",
+          "name": "num_atoms",
+          "dtype": "int",
+          "description": "Atoms in the MCS"
+        },
+        {
+          "id": "num_bonds",
+          "name": "num_bonds",
+          "dtype": "int",
+          "description": "Bonds in the MCS"
+        },
+        {
+          "id": "completed",
+          "name": "completed",
+          "dtype": "bool",
+          "description": "True if the search finished within the timeout"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def find_mcs(smiles_list=[], timeout=10):\n    from rdkit import Chem\n    from rdkit.Chem import rdFMCS\n\n    mols = [Chem.MolFromSmiles(s) for s in smiles_list or []]\n    mols = [m for m in mols if m is not None]\n    if len(mols) < 2:\n        raise ValueError(\"Need at least 2 valid molecules to compute MCS\")\n\n    res = rdFMCS.FindMCS(mols, timeout=int(timeout))\n    result = {\n        \"smarts\": res.smartsString,\n        \"num_atoms\": res.numAtoms,\n        \"num_bonds\": res.numBonds,\n        \"completed\": bool(not res.canceled),\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "find_mcs",
+        "timeout": 60
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "benz_path.value",
+      "to": "read_series.file_path"
+    },
+    {
+      "from": "read_series.smiles_list",
+      "to": "mcs.smiles_list"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

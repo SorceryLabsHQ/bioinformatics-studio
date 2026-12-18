@@ -1,0 +1,63 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_pipeline",
+  "name": "Pipeline",
+  "meta": {
+    "created": "2026-01-01T00:00:00.000Z",
+    "modified": "2026-01-01T00:00:00.000Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "id": "n_src",
+      "kind": "tool",
+      "ref": "sys:data:string",
+      "params": { "value": "hello" },
+      "in": [],
+      "out": [{ "id": "value", "dtype": "string" }],
+      "ui": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "n_shout",
+      "kind": "script",
+      "ref": "sys:script:python",
+      "params": {
+        "code": "@node\ndef shout(value):\n    import time\n    time.sleep(0.3)\n    return {\"shouted\": value.upper()}\n"
+      },
+      "in": [{ "id": "value", "dtype": "string" }],
+      "out": [{ "id": "shouted", "dtype": "string" }],
+      "ui": { "x": 240, "y": 0 }
+    },
+    {
+      "id": "n_join",
+      "kind": "script",
+      "ref": "sys:script:python",
+      "params": {
+        "code": "@node\ndef join(shouted, tail=\"!\"):\n    return {\"phrase\": shouted + tail}\n"
+      },
+      "in": [{ "id": "shouted", "dtype": "string" }],
+      "out": [{ "id": "phrase", "dtype": "string" }],
+      "ui": { "x": 480, "y": 0 }
+    },
+    {
+      "id": "n_tock",
+      "kind": "script",
+      "ref": "sys:script:python",
+      "params": {
+        "code": "@node\ndef tock():\n    import time\n    time.sleep(0.3)\n    return {\"tick\": \"tock\"}\n"
+      },
+      "in": [],
+      "out": [{ "id": "tick", "dtype": "string" }],
+      "ui": { "x": 240, "y": 220 }
+    }
+  ],
+  "edges": [
+    { "id": "e_src_shout", "from": "n_src.value", "to": "n_shout.value" },
+    { "id": "e_shout_join", "from": "n_shout.shouted", "to": "n_join.shouted" }
+  ],
+  "view": { "pan": { "x": 0, "y": 0 }, "zoom": 1 },
+  "schema_hints": { "execution_mode": "dag" }
+}

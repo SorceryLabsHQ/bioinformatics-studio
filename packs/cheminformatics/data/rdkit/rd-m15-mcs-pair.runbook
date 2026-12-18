@@ -1,0 +1,204 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a244183b67bf7513",
+  "name": "rd-m15-mcs-pair",
+  "meta": {
+    "created": "2026-12-05T02:46:08.487Z",
+    "modified": "2026-12-05T02:46:08.487Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Benzamide SMILES for MCS anchor",
+      "id": "in_a",
+      "ref": "sys:data:string",
+      "title": "Ligand A: benzamide SMILES",
+      "kind": "tool",
+      "label": "Ligand A: benzamide SMILES",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "O=C(N)c1ccccc1"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "4-fluorobenzamide SMILES for MCS comparison",
+      "id": "in_b",
+      "ref": "sys:data:string",
+      "title": "Ligand B: 4-fluorobenzamide SMILES",
+      "kind": "tool",
+      "label": "Ligand B: 4-fluorobenzamide SMILES",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "O=C(N)c1ccc(F)cc1"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 138
+      }
+    },
+    {
+      "id": "pair",
+      "kind": "script",
+      "ref": "sys:script:python",
+      "label": "Adapter: SMILES Pair to List",
+      "params": {
+        "code": "def smiles_pair_to_list(smiles_a, smiles_b):\n    pair = [s.strip() for s in (smiles_a, smiles_b) if s and s.strip()]\n    print(f\"paired {len(pair)} SMILES for MCS comparison\")\n    return {\"smiles_list\": pair}",
+        "function_name": "smiles_pair_to_list"
+      },
+      "tags": [],
+      "tunables": [],
+      "env": {},
+      "in": [
+        {
+          "id": "smiles_a",
+          "name": "smiles_a",
+          "dtype": "any",
+          "description": "",
+          "role": "data"
+        },
+        {
+          "id": "smiles_b",
+          "name": "smiles_b",
+          "dtype": "any",
+          "description": "",
+          "role": "data"
+        }
+      ],
+      "out": [
+        {
+          "id": "smiles_list",
+          "name": "smiles_list",
+          "dtype": "list",
+          "description": ""
+        }
+      ],
+      "description": "Adapter: combines two SMILES strings into the list the MCS node expects",
+      "title": "Adapter: SMILES Pair to List",
+      "language": "python",
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 340
+      }
+    },
+    {
+      "desc": "MCS of benzamide vs 4-fluorobenzamide via adapter list",
+      "id": "mcs",
+      "ref": "custom:node_0245e941",
+      "title": "Find Maximum Common Substructure",
+      "kind": "script",
+      "label": "Find Maximum Common Substructure",
+      "origin": "custom:node_0245e941",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles_list",
+          "name": "smiles_list",
+          "dtype": "list",
+          "description": "Two or more SMILES to compare",
+          "role": "data"
+        },
+        {
+          "id": "timeout",
+          "name": "timeout",
+          "dtype": "int",
+          "description": "Seconds before returning the best-so-far MCS",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "smarts",
+          "name": "smarts",
+          "dtype": "string",
+          "description": "SMARTS of the maximum common substructure"
+        },
+        {
+          "id": "num_atoms",
+          "name": "num_atoms",
+          "dtype": "int",
+          "description": "Atoms in the MCS"
+        },
+        {
+          "id": "num_bonds",
+          "name": "num_bonds",
+          "dtype": "int",
+          "description": "Bonds in the MCS"
+        },
+        {
+          "id": "completed",
+          "name": "completed",
+          "dtype": "bool",
+          "description": "True if the search finished within the timeout"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def find_mcs(smiles_list=[], timeout=10):\n    from rdkit import Chem\n    from rdkit.Chem import rdFMCS\n\n    mols = [Chem.MolFromSmiles(s) for s in smiles_list or []]\n    mols = [m for m in mols if m is not None]\n    if len(mols) < 2:\n        raise ValueError(\"Need at least 2 valid molecules to compute MCS\")\n\n    res = rdFMCS.FindMCS(mols, timeout=int(timeout))\n    result = {\n        \"smarts\": res.smartsString,\n        \"num_atoms\": res.numAtoms,\n        \"num_bonds\": res.numBonds,\n        \"completed\": bool(not res.canceled),\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "find_mcs",
+        "timeout": 60
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 568
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "in_a.value",
+      "to": "pair.smiles_a"
+    },
+    {
+      "from": "in_b.value",
+      "to": "pair.smiles_b"
+    },
+    {
+      "from": "pair.smiles_list",
+      "to": "mcs.smiles_list"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

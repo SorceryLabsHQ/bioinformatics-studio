@@ -1,0 +1,424 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a24410b7f41217a7",
+  "name": "rd-sv01-std-taut-murcko-draw",
+  "meta": {
+    "created": "2026-12-05T02:37:56.084Z",
+    "modified": "2026-12-05T02:37:56.084Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Aspirin SMILES input for standardization",
+      "id": "in_smiles",
+      "params": {
+        "value": "CC(=O)Oc1ccccc1C(=O)O"
+      },
+      "ref": "sys:data:string",
+      "title": "aspirin_smiles",
+      "kind": "tool",
+      "label": "aspirin_smiles",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Neutralize + keep largest fragment of aspirin",
+      "id": "std",
+      "params": {
+        "code": "def standardize_molecule(smiles=\"\", keep_largest_fragment=True, neutralize=True, canonical_tautomer=True, remove_stereo=False):\n    from rdkit import Chem\n    from rdkit.Chem.MolStandardize import rdMolStandardize\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    num_before = len(Chem.GetMolFrags(mol))\n    mol = rdMolStandardize.Cleanup(mol)\n    if keep_largest_fragment:\n        mol = rdMolStandardize.FragmentParent(mol)\n    if neutralize:\n        mol = rdMolStandardize.Uncharger().uncharge(mol)\n    if canonical_tautomer:\n        mol = rdMolStandardize.CanonicalTautomer(mol)\n    if remove_stereo:\n        Chem.RemoveStereochemistry(mol)\n\n    num_after = len(Chem.GetMolFrags(mol))\n    result = {\n        \"smiles\": Chem.MolToSmiles(mol),\n        \"molblock\": Chem.MolToMolBlock(mol),\n        \"num_fragments_before\": num_before,\n        \"fragments_removed\": num_before - num_after,\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "standardize_molecule",
+        "keep_largest_fragment": true,
+        "neutralize": true
+      },
+      "ref": "custom:node_50fc5483",
+      "title": "Standardize Molecule",
+      "kind": "script",
+      "label": "Standardize Molecule",
+      "origin": "custom:node_50fc5483",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule to standardize",
+          "role": "param"
+        },
+        {
+          "id": "keep_largest_fragment",
+          "name": "keep_largest_fragment",
+          "dtype": "bool",
+          "description": "Strip salts/solvents, keeping the largest organic fragment",
+          "role": "param"
+        },
+        {
+          "id": "neutralize",
+          "name": "neutralize",
+          "dtype": "bool",
+          "description": "Neutralize charges where possible",
+          "role": "param"
+        },
+        {
+          "id": "canonical_tautomer",
+          "name": "canonical_tautomer",
+          "dtype": "bool",
+          "description": "Pick the canonical tautomer",
+          "role": "param"
+        },
+        {
+          "id": "remove_stereo",
+          "name": "remove_stereo",
+          "dtype": "bool",
+          "description": "Remove all stereochemistry",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "Standardized canonical SMILES"
+        },
+        {
+          "id": "molblock",
+          "name": "molblock",
+          "dtype": "string",
+          "description": "Mol block of the standardized molecule"
+        },
+        {
+          "id": "num_fragments_before",
+          "name": "num_fragments_before",
+          "dtype": "int",
+          "description": "Number of disconnected fragments in the input"
+        },
+        {
+          "id": "fragments_removed",
+          "name": "fragments_removed",
+          "dtype": "int",
+          "description": "How many fragments were removed (salts/solvents)"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Enumerate tautomers of standardized aspirin",
+      "id": "taut",
+      "params": {
+        "code": "def enumerate_tautomers(smiles=\"\", max_tautomers=1000):\n    from rdkit import Chem\n    from rdkit.Chem.MolStandardize import rdMolStandardize\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    enumerator = rdMolStandardize.TautomerEnumerator()\n    enumerator.SetMaxTautomers(int(max_tautomers))\n    tauts = sorted({Chem.MolToSmiles(t) for t in enumerator.Enumerate(mol)})\n    canon = Chem.MolToSmiles(rdMolStandardize.CanonicalTautomer(mol))\n\n    result = {\"tautomers\": tauts, \"canonical_tautomer\": canon, \"num_tautomers\": len(tauts)}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "enumerate_tautomers",
+        "max_tautomers": 8
+      },
+      "ref": "custom:node_ace29388",
+      "title": "Enumerate Tautomers",
+      "kind": "script",
+      "label": "Enumerate Tautomers",
+      "origin": "custom:node_ace29388",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        },
+        {
+          "id": "max_tautomers",
+          "name": "max_tautomers",
+          "dtype": "int",
+          "description": "Maximum number of tautomers to enumerate",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "tautomers",
+          "name": "tautomers",
+          "dtype": "list",
+          "description": "SMILES of all tautomers found"
+        },
+        {
+          "id": "canonical_tautomer",
+          "name": "canonical_tautomer",
+          "dtype": "string",
+          "description": "Canonical tautomer SMILES"
+        },
+        {
+          "id": "num_tautomers",
+          "name": "num_tautomers",
+          "dtype": "int",
+          "description": "Number of tautomers found"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Extract Murcko scaffold from canonical tautomer",
+      "id": "murcko",
+      "params": {
+        "code": "def murcko_scaffold(smiles=\"\", include_chirality=False):\n    from rdkit import Chem\n    from rdkit.Chem.Scaffolds import MurckoScaffold\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    scaffold = MurckoScaffold.GetScaffoldForMol(mol)\n    generic = MurckoScaffold.MakeScaffoldGeneric(scaffold) if scaffold.GetNumAtoms() else scaffold\n\n    result = {\n        \"scaffold_smiles\": Chem.MolToSmiles(scaffold, isomericSmiles=include_chirality),\n        \"generic_scaffold_smiles\": Chem.MolToSmiles(generic),\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "murcko_scaffold",
+        "include_chirality": true
+      },
+      "ref": "custom:node_d674c455",
+      "title": "Murcko Scaffold",
+      "kind": "script",
+      "label": "Murcko Scaffold",
+      "origin": "custom:node_d674c455",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        },
+        {
+          "id": "include_chirality",
+          "name": "include_chirality",
+          "dtype": "bool",
+          "description": "Keep stereochemistry in the scaffold SMILES",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "scaffold_smiles",
+          "name": "scaffold_smiles",
+          "dtype": "string",
+          "description": "Murcko (Bemis-Murcko) scaffold SMILES"
+        },
+        {
+          "id": "generic_scaffold_smiles",
+          "name": "generic_scaffold_smiles",
+          "dtype": "string",
+          "description": "Generic scaffold SMILES: all atoms C, all bonds single"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 900,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Draw the Murcko scaffold to PNG",
+      "id": "draw",
+      "params": {
+        "code": "def draw_molecule(smiles=\"\", output_path=\"molecule.png\", width=400, height=300, highlight_smarts=\"\"):\n    from rdkit import Chem\n    from rdkit.Chem import Draw\n    from rdkit.Chem.Draw import rdMolDraw2D\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    rdMolDraw2D.PrepareMolForDrawing(mol)\n\n    highlight = None\n    if highlight_smarts:\n        patt = Chem.MolFromSmarts(highlight_smarts)\n        if patt is not None:\n            m = mol.GetSubstructMatch(patt)\n            if m:\n                highlight = list(m)\n\n    img = Draw.MolToImage(mol, size=(int(width), int(height)), highlightAtoms=highlight)\n    img.save(output_path)\n\n    drawer = rdMolDraw2D.MolDraw2DSVG(int(width), int(height))\n    drawer.DrawMolecule(mol, highlightAtoms=highlight or [])\n    drawer.FinishDrawing()\n    svg_text = drawer.GetDrawingText()\n\n    result = {\"image_path\": output_path, \"svg_text\": svg_text}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "draw_molecule",
+        "height": 400,
+        "output_path": "${WORKSPACE}/data/variant-dataset/results/rdkit/short/rd-sv01/scaffold.png",
+        "width": 600
+      },
+      "ref": "custom:node_fcadb939",
+      "title": "Draw Molecule",
+      "kind": "script",
+      "label": "Draw Molecule",
+      "origin": "custom:node_fcadb939",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule to draw",
+          "role": "param"
+        },
+        {
+          "id": "output_path",
+          "name": "output_path",
+          "dtype": "file",
+          "description": "PNG destination path",
+          "role": "sink"
+        },
+        {
+          "id": "width",
+          "name": "width",
+          "dtype": "int",
+          "description": "Image width in pixels",
+          "role": "param"
+        },
+        {
+          "id": "height",
+          "name": "height",
+          "dtype": "int",
+          "description": "Image height in pixels",
+          "role": "param"
+        },
+        {
+          "id": "highlight_smarts",
+          "name": "highlight_smarts",
+          "dtype": "string",
+          "description": "Optional SMARTS pattern whose match is highlighted",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "image_path",
+          "name": "image_path",
+          "dtype": "file",
+          "description": "Path of the PNG that was written"
+        },
+        {
+          "id": "svg_text",
+          "name": "svg_text",
+          "dtype": "string",
+          "description": "SVG markup of the drawing"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 1200,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Gasteiger charges on the scaffold SMILES",
+      "id": "charges",
+      "ref": "custom:node_120e29b7",
+      "title": "Gasteiger Charges",
+      "kind": "script",
+      "label": "Gasteiger Charges",
+      "origin": "custom:node_120e29b7",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "charges",
+          "name": "charges",
+          "dtype": "list",
+          "description": "Per-atom Gasteiger partial charges, in atom order"
+        },
+        {
+          "id": "formal_charge",
+          "name": "formal_charge",
+          "dtype": "int",
+          "description": "Net formal charge of the molecule"
+        },
+        {
+          "id": "min_charge",
+          "name": "min_charge",
+          "dtype": "int",
+          "description": "Minimum partial charge"
+        },
+        {
+          "id": "max_charge",
+          "name": "max_charge",
+          "dtype": "int",
+          "description": "Maximum partial charge"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def gasteiger_charges(smiles=\"\"):\n    from rdkit import Chem\n    from rdkit.Chem import AllChem\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    AllChem.ComputeGasteigerCharges(mol)\n    charges = [round(float(a.GetProp(\"_GasteigerCharge\")), 4) for a in mol.GetAtoms()]\n\n    result = {\n        \"charges\": charges,\n        \"formal_charge\": Chem.GetFormalCharge(mol),\n        \"min_charge\": min(charges) if charges else 0.0,\n        \"max_charge\": max(charges) if charges else 0.0,\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "gasteiger_charges"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 1200,
+        "y": 242
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "in_smiles.value",
+      "to": "std.smiles"
+    },
+    {
+      "from": "std.smiles",
+      "to": "taut.smiles"
+    },
+    {
+      "from": "taut.canonical_tautomer",
+      "to": "murcko.smiles"
+    },
+    {
+      "from": "murcko.scaffold_smiles",
+      "to": "draw.smiles"
+    },
+    {
+      "from": "murcko.scaffold_smiles",
+      "to": "charges.smiles"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

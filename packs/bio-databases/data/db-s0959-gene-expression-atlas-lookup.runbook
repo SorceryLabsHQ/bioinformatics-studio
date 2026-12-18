@@ -1,0 +1,277 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_452b45b21ca04252",
+  "name": "db-s0959-gene-expression-atlas-lookup",
+  "meta": {
+    "created": "2026-12-06T01:58:25.000Z",
+    "modified": "2026-12-06T01:58:25.000Z",
+    "author": "",
+    "tags": [
+      "database",
+      "short"
+    ]
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "id": "study_pref",
+      "ref": "sys:data:string",
+      "title": "preferred_study",
+      "desc": "Input: preferred cBioPortal study id (falls back to first listed)",
+      "kind": "tool",
+      "label": "preferred_study",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "brca_tcga"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "studies",
+      "ref": "custom:node_ef28f900",
+      "kind": "script",
+      "title": "cBioPortal \u2014 Get Studies",
+      "label": "cBioPortal \u2014 Get Studies",
+      "origin": "custom:node_ef28f900",
+      "language": "python",
+      "in": [
+        {
+          "id": "limit",
+          "name": "limit",
+          "dtype": "int",
+          "description": "limit parameter",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "bool",
+          "description": "Whether the query succeeded"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "Raw result payload from cBioPortal.get_studies"
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "string",
+          "description": "Error message if the query failed"
+        }
+      ],
+      "params": {
+        "code": "def cbioportal_get_studies(limit=20):\n    import json as _json\n    from app.routes.ai_chat_agent.bio_fetchers import execute_database_operation\n\n    kwargs = {}\n    kwargs[\"limit\"] = int(limit)\n\n    res = execute_database_operation(\"cbioportal\", \"get_studies\", **kwargs)\n    result = {\n        \"success\": bool(res.get(\"success\")) if isinstance(res, dict) else False,\n        \"result\": res.get(\"result\", res) if isinstance(res, dict) else res,\n        \"error\": res.get(\"error\", \"\") if isinstance(res, dict) else \"unexpected result\",\n    }\n    print(_json.dumps(result, indent=2, default=str))\n    return result\n\n_kw = {k: globals()[k] for k in ('limit',) if k in globals()}\n_res = cbioportal_get_studies(**_kw)\nglobals().update(_res if isinstance(_res, dict) else {'result': _res})\n",
+        "function_name": "cbioportal_get_studies",
+        "limit": 20
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      },
+      "desc": "cBioPortal \u2014 Get Studies"
+    },
+    {
+      "id": "pick",
+      "ref": "sys:script:python",
+      "title": "Pick Study",
+      "desc": "Adapter: resolve the study id from the study catalog, honoring the preferred input",
+      "kind": "script",
+      "label": "Pick Study",
+      "language": "python",
+      "in": [
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "study catalog payload",
+          "role": "data"
+        },
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "any",
+          "description": "success flag",
+          "role": "data"
+        },
+        {
+          "id": "preferred",
+          "name": "preferred",
+          "dtype": "string",
+          "description": "preferred study id",
+          "role": "data"
+        }
+      ],
+      "out": [
+        {
+          "id": "study_id",
+          "name": "study_id",
+          "dtype": "string",
+          "description": "resolved study id"
+        },
+        {
+          "id": "n_candidates",
+          "name": "n_candidates",
+          "dtype": "int",
+          "description": "catalog size"
+        }
+      ],
+      "params": {
+        "code": "def pick_study_id(result=None, success=None, preferred=''):\n    import json\n    def find_all(obj, keys, depth=0, out=None):\n        if out is None: out = []\n        if depth > 4 or obj is None: return out\n        if isinstance(obj, dict):\n            for k in keys:\n                v = obj.get(k)\n                if v and isinstance(v, str) and v not in out: out.append(v)\n            for v in obj.values(): find_all(v, keys, depth + 1, out)\n        elif isinstance(obj, list):\n            for item in obj: find_all(item, keys, depth + 1, out)\n        return out\n    cands = find_all(result, ['studyId', 'study_id', 'id'])\n    if preferred:\n        chosen = preferred\n        print('preferred study:', chosen, ('(matched in %d results)' % len(cands)) if preferred in cands else ('(not in %d results; using anyway)' % len(cands)))\n    elif cands:\n        chosen = cands[0]\n        print('picked first study:', chosen, '| candidates:', cands[:5])\n    else:\n        raise ValueError('no study id in result: ' + json.dumps(result, default=str)[:200])\n    return {'study_id': chosen, 'n_candidates': len(cands)}",
+        "function_name": "pick_study_id"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 0
+      }
+    },
+    {
+      "id": "profiles",
+      "ref": "custom:node_0fe0cfa6",
+      "kind": "script",
+      "title": "cBioPortal \u2014 Get Molecular Profiles",
+      "label": "cBioPortal \u2014 Get Molecular Profiles",
+      "origin": "custom:node_0fe0cfa6",
+      "language": "python",
+      "in": [
+        {
+          "id": "study_id",
+          "name": "study_id",
+          "dtype": "string",
+          "description": "study_id parameter",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "bool",
+          "description": "Whether the query succeeded"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "Raw result payload from cBioPortal.get_molecular_profiles"
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "string",
+          "description": "Error message if the query failed"
+        }
+      ],
+      "params": {
+        "code": "def cbioportal_get_molecular_profiles(study_id=''):\n    import json as _json\n    from app.routes.ai_chat_agent.bio_fetchers import execute_database_operation\n\n    kwargs = {}\n    kwargs[\"study_id\"] = study_id\n\n    res = execute_database_operation(\"cbioportal\", \"get_molecular_profiles\", **kwargs)\n    result = {\n        \"success\": bool(res.get(\"success\")) if isinstance(res, dict) else False,\n        \"result\": res.get(\"result\", res) if isinstance(res, dict) else res,\n        \"error\": res.get(\"error\", \"\") if isinstance(res, dict) else \"unexpected result\",\n    }\n    print(_json.dumps(result, indent=2, default=str))\n    return result\n\n_kw = {k: globals()[k] for k in ('study_id',) if k in globals()}\n_res = cbioportal_get_molecular_profiles(**_kw)\nglobals().update(_res if isinstance(_res, dict) else {'result': _res})\n",
+        "function_name": "cbioportal_get_molecular_profiles"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 900,
+        "y": 0
+      },
+      "desc": "cBioPortal \u2014 Get Molecular Profiles"
+    },
+    {
+      "id": "clinical",
+      "ref": "custom:node_20d1ca98",
+      "kind": "script",
+      "title": "cBioPortal \u2014 Get Clinical Data",
+      "label": "cBioPortal \u2014 Get Clinical Data",
+      "origin": "custom:node_20d1ca98",
+      "language": "python",
+      "in": [
+        {
+          "id": "study_id",
+          "name": "study_id",
+          "dtype": "string",
+          "description": "study_id parameter",
+          "role": "param"
+        },
+        {
+          "id": "limit",
+          "name": "limit",
+          "dtype": "int",
+          "description": "limit parameter",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "bool",
+          "description": "Whether the query succeeded"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "Raw result payload from cBioPortal.get_clinical_data"
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "string",
+          "description": "Error message if the query failed"
+        }
+      ],
+      "params": {
+        "code": "def cbioportal_get_clinical_data(study_id='', limit=20):\n    import json as _json\n    from app.routes.ai_chat_agent.bio_fetchers import execute_database_operation\n\n    kwargs = {}\n    kwargs[\"study_id\"] = study_id\n    kwargs[\"limit\"] = int(limit)\n\n    res = execute_database_operation(\"cbioportal\", \"get_clinical_data\", **kwargs)\n    result = {\n        \"success\": bool(res.get(\"success\")) if isinstance(res, dict) else False,\n        \"result\": res.get(\"result\", res) if isinstance(res, dict) else res,\n        \"error\": res.get(\"error\", \"\") if isinstance(res, dict) else \"unexpected result\",\n    }\n    print(_json.dumps(result, indent=2, default=str))\n    return result\n\n_kw = {k: globals()[k] for k in ('study_id', 'limit') if k in globals()}\n_res = cbioportal_get_clinical_data(**_kw)\nglobals().update(_res if isinstance(_res, dict) else {'result': _res})\n",
+        "function_name": "cbioportal_get_clinical_data",
+        "limit": 20
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 1200,
+        "y": 210
+      },
+      "desc": "cBioPortal \u2014 Get Clinical Data"
+    }
+  ],
+  "edges": [
+    {
+      "from": "study_pref.value",
+      "to": "pick.preferred"
+    },
+    {
+      "from": "studies.result",
+      "to": "pick.result"
+    },
+    {
+      "from": "studies.success",
+      "to": "pick.success"
+    },
+    {
+      "from": "pick.study_id",
+      "to": "profiles.study_id"
+    },
+    {
+      "from": "pick.study_id",
+      "to": "clinical.study_id"
+    }
+  ]
+}

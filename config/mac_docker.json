@@ -1,0 +1,102 @@
+{
+  "_comment": "Sorcery Studio — MAC + DOCKER mesh. Studio backend+frontend run natively on this Mac; platform services run in the sorcery-infra docker mesh on the SAME machine: firebase, labs :3000, gateway :9100→RUNE, hub :8091, relay :9200, admin :3001. rune_url null → {gateway_url}/v1/rune. Use: scripts/dev.sh (local mode). To run against a mesh on ANOTHER box export SORCERY_MESH_HOST=<lan-ip> before dev.sh — sync-mesh-config.sh rewrites this file's hosts. Never put secrets here.",
+  "env": "local",
+  "auth_mode": "firebase",
+  "firebase": {
+    "project_id": "demo-genome",
+    "storage_bucket": "demo-genome.firebasestorage.app",
+    "emulator_host": "localhost:9099",
+    "functions_url": "http://localhost:3000/demo-genome/us-central1"
+  },
+  "labs_url": "http://localhost:3000",
+  "features": {
+    "ollama": true,
+    "gateway": true,
+    "rune": false,
+    "rune_telemetry": false,
+    "chat_capture": false,
+    "chat_capture_local": false,
+    "knowledge_graph_sync": false,
+    "labs_agent_mirror": false,
+    "auto_update": false
+  },
+  "endpoints": {
+    "hub_url": "http://localhost:8091",
+    "hub_local_url": null,
+    "hub_ingest_url": null,
+    "hub_ingest_key": null,
+    "labs_public_url": "http://localhost:3000",
+    "labs_api_url": "http://localhost:3000",
+    "relay_url": "ws://localhost:9200",
+    "relay_public_url": "ws://localhost:9200",
+    "gateway_url": "http://localhost:9100",
+    "rune_url": null,
+    "ollama_url": "http://127.0.0.1:11434",
+    "zai_base_url": "https://api.z.ai/api/paas/v4",
+    "web_search_url": "https://duckduckgo.com/html/?q={q}",
+    "pypi_url": "https://pypi.org",
+    "cors_origins": "http://localhost:5173",
+    "studio_port": 8899,
+    "_notes": {
+      "hub_url": "extension-hub package registry — mesh container on the LAN box",
+      "hub_ingest_key": "the mesh uses SORCERY_INGEST_KEY=dev-ingest (dev.sh --nvidia exports it); null here means no auth header without it",
+      "relay_url": "backend dial target for remote access — the relay lives on the mesh box, NOT on this machine",
+      "relay_public_url": "device-facing relay for QR pairing — phones dial the mesh box directly",
+      "gateway_url": "llm gateway — billing-metered inference; also the ONLY door to RUNE (/v1/rune). Changing this host updates RUNE automatically (rune_url null → derived).",
+      "rune_url": "null = derive {gateway_url}/v1/rune. Never point at :8300 — gateway injects user_id. Override only with SORCERY_RUNE_URL for offline smoke.",
+      "ollama_url": "LOOPBACK ON PURPOSE — this Mac's own model runtime",
+      "cors_origins": "comma-separated; the vite dev frontend is same-origin-proxied so this is only for direct backend hits — add the NVIDIA box's LAN origin here if you drive the API cross-origin",
+      "mesh_host": "localhost because docker runs on this Mac — export SORCERY_MESH_HOST=<lan-ip> + run scripts/sync-mesh-config.sh to retarget a remote mesh box"
+    }
+  },
+  "terminal": {
+    "allow_unbound": true
+  },
+  "security": {
+    "allowed_hosts": []
+  },
+  "agent": {
+    "hosted_models": [
+      {
+        "name": "glm-5.3-flash",
+        "context_length": 131072
+      },
+      {
+        "name": "deepseek-v4.1-flash",
+        "context_length": 131072
+      }
+    ]
+  },
+  "frontend": {
+    "firebase": {
+      "api_key": "demo-api-key",
+      "auth_domain": "demo-genome.firebaseapp.com",
+      "project_id": "demo-genome",
+      "app_id": "emulator-app",
+      "auth_emulator_host": "localhost:9099"
+    },
+    "labs_url": "http://localhost:3000",
+    "posthog": {
+      "key": null,
+      "host": null,
+      "record": false,
+      "disable_session_recording": true,
+      "autocapture": false,
+      "capture_dead_clicks": false,
+      "rageclick": false,
+      "capture_exceptions": false,
+      "capture_pageview": false,
+      "session_recording": {
+        "maskAllInputs": true,
+        "maskTextSelector": "[data-ph-mask]"
+      },
+      "person_profiles": "identified_only",
+      "persistence": "localStorage+cookie",
+      "opt_out_capturing_by_default": true,
+      "_notes": "mesh dev captures nothing — no analytics noise from dev machines. key null disables init entirely."
+    },
+    "_notes": {
+      "auth_emulator_host": "BROWSER-facing — localhost is correct because the browser and the mesh are on the same Mac; if the mesh moves to another box this becomes its LAN ip"
+    }
+  }
+}

@@ -1,0 +1,393 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a244183b6b3b20cc",
+  "name": "rd-l11-multi-ligand-panel",
+  "meta": {
+    "created": "2026-12-05T02:46:08.491Z",
+    "modified": "2026-12-05T02:46:08.491Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Diclofenac SMILES for the descriptor branch",
+      "id": "in_desc",
+      "ref": "sys:data:string",
+      "title": "Ligand A: diclofenac SMILES",
+      "kind": "tool",
+      "label": "Ligand A: diclofenac SMILES",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "OC(=O)Cc1ccccc1Nc1c(Cl)cccc1Cl"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Ibuprofen SMILES for the fingerprint branch",
+      "id": "in_fp",
+      "ref": "sys:data:string",
+      "title": "Ligand B: ibuprofen SMILES",
+      "kind": "tool",
+      "label": "Ligand B: ibuprofen SMILES",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "CC(C)Cc1ccc(cc1)C(C)C(=O)O"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 138
+      }
+    },
+    {
+      "desc": "Caffeine SMILES for the scaffold branch",
+      "id": "in_scaf",
+      "ref": "sys:data:string",
+      "title": "Ligand C: caffeine SMILES",
+      "kind": "tool",
+      "label": "Ligand C: caffeine SMILES",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "CN1C=NC2=C1C(=O)N(C)C(=O)N2C"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 276
+      }
+    },
+    {
+      "desc": "2D descriptor battery for diclofenac",
+      "id": "desc",
+      "ref": "custom:node_efee1fb2",
+      "title": "Calculate Descriptors",
+      "kind": "script",
+      "label": "Calculate Descriptors",
+      "origin": "custom:node_efee1fb2",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "descriptors",
+          "name": "descriptors",
+          "dtype": "dict",
+          "description": "Dict of 2D descriptors: MolWt, ExactMolWt, MolLogP, MolMR, TPSA, NumHDonors, NumHAcceptors, NumRotatableBonds, ring counts, FractionCSP3, formula and more",
+          "fields": [
+            "MolWt",
+            "ExactMolWt",
+            "Formula",
+            "MolLogP",
+            "MolMR",
+            "TPSA",
+            "NumHDonors",
+            "NumHAcceptors",
+            "NumRotatableBonds",
+            "RingCount",
+            "NumAromaticRings",
+            "NumAliphaticRings",
+            "NumHeterocycles",
+            "HeavyAtomCount",
+            "FractionCSP3",
+            "NumAtoms",
+            "NumBonds",
+            "NumHeteroatoms",
+            "FormalCharge",
+            "NumRadicalElectrons",
+            "NumValenceElectrons",
+            "NumAmideBonds",
+            "NumBridgeheadAtoms",
+            "NumSpiroAtoms"
+          ]
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def calculate_descriptors(smiles=\"\"):\n    from rdkit import Chem\n    from rdkit.Chem import Descriptors, Crippen, rdMolDescriptors\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    descriptors = {\n        \"MolWt\": Descriptors.MolWt(mol),\n        \"ExactMolWt\": Descriptors.ExactMolWt(mol),\n        \"MolLogP\": Crippen.MolLogP(mol),\n        \"MolMR\": Crippen.MolMR(mol),\n        \"TPSA\": rdMolDescriptors.CalcTPSA(mol),\n        \"NumHDonors\": rdMolDescriptors.CalcNumHBD(mol),\n        \"NumHAcceptors\": rdMolDescriptors.CalcNumHBA(mol),\n        \"NumRotatableBonds\": rdMolDescriptors.CalcNumRotatableBonds(mol),\n        \"NumAromaticRings\": rdMolDescriptors.CalcNumAromaticRings(mol),\n        \"NumAliphaticRings\": rdMolDescriptors.CalcNumAliphaticRings(mol),\n        \"RingCount\": rdMolDescriptors.CalcNumRings(mol),\n        \"FractionCSP3\": rdMolDescriptors.CalcFractionCSP3(mol),\n        \"HeavyAtomCount\": mol.GetNumHeavyAtoms(),\n        \"NumHeteroatoms\": rdMolDescriptors.CalcNumHeteroatoms(mol),\n        \"NumValenceElectrons\": Descriptors.NumValenceElectrons(mol),\n        \"NumRadicalElectrons\": Descriptors.NumRadicalElectrons(mol),\n        \"NumAmideBonds\": rdMolDescriptors.CalcNumAmideBonds(mol),\n        \"NumHeterocycles\": rdMolDescriptors.CalcNumHeterocycles(mol),\n        \"NumSpiroAtoms\": rdMolDescriptors.CalcNumSpiroAtoms(mol),\n        \"NumBridgeheadAtoms\": rdMolDescriptors.CalcNumBridgeheadAtoms(mol),\n        \"FormalCharge\": Chem.GetFormalCharge(mol),\n        \"Formula\": rdMolDescriptors.CalcMolFormula(mol),\n        \"NumAtoms\": mol.GetNumAtoms(),\n        \"NumBonds\": mol.GetNumBonds(),\n    }\n    result = {\"descriptors\": descriptors}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "calculate_descriptors"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Morgan ECFP4 fingerprint for ibuprofen",
+      "id": "fp",
+      "ref": "custom:node_9a9b1159",
+      "title": "Generate Fingerprint",
+      "kind": "script",
+      "label": "Generate Fingerprint",
+      "origin": "custom:node_9a9b1159",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        },
+        {
+          "id": "fp_type",
+          "name": "fp_type",
+          "dtype": "string",
+          "description": "Fingerprint type: morgan | ecfp | rdkit | atompair | torsion | maccs",
+          "role": "param"
+        },
+        {
+          "id": "radius",
+          "name": "radius",
+          "dtype": "int",
+          "description": "Morgan radius (ECFP4=2, ECFP6=3); ignored by non-morgan types",
+          "role": "param"
+        },
+        {
+          "id": "n_bits",
+          "name": "n_bits",
+          "dtype": "int",
+          "description": "Fingerprint length in bits (ignored by maccs)",
+          "role": "param"
+        },
+        {
+          "id": "chirality",
+          "name": "chirality",
+          "dtype": "bool",
+          "description": "Include chirality in morgan fingerprints",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "fingerprint",
+          "name": "fingerprint",
+          "dtype": "string",
+          "description": "Fingerprint as a bit string"
+        },
+        {
+          "id": "num_bits",
+          "name": "num_bits",
+          "dtype": "int",
+          "description": "Fingerprint length"
+        },
+        {
+          "id": "on_bits",
+          "name": "on_bits",
+          "dtype": "list",
+          "description": "Indices of set bits"
+        },
+        {
+          "id": "fp_type",
+          "name": "fp_type",
+          "dtype": "string",
+          "description": "Fingerprint type that was used"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def generate_fingerprint(smiles=\"\", fp_type=\"morgan\", radius=2, n_bits=2048, chirality=False):\n    from rdkit import Chem\n    from rdkit.Chem import rdFingerprintGenerator, MACCSkeys\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    t = fp_type.lower()\n    if t in (\"morgan\", \"ecfp\"):\n        fp = rdFingerprintGenerator.GetMorganGenerator(radius=int(radius), fpSize=int(n_bits), includeChirality=chirality).GetFingerprint(mol)\n    elif t == \"rdkit\":\n        fp = rdFingerprintGenerator.GetRDKitFPGenerator(fpSize=int(n_bits)).GetFingerprint(mol)\n    elif t == \"atompair\":\n        fp = rdFingerprintGenerator.GetAtomPairGenerator(fpSize=int(n_bits)).GetFingerprint(mol)\n    elif t in (\"torsion\", \"toptorsion\"):\n        fp = rdFingerprintGenerator.GetTopologicalTorsionGenerator(fpSize=int(n_bits)).GetFingerprint(mol)\n    elif t == \"maccs\":\n        fp = MACCSkeys.GenMACCSKeys(mol)\n    else:\n        raise ValueError(f\"Unknown fingerprint type: {fp_type}\")\n\n    result = {\n        \"fingerprint\": fp.ToBitString(),\n        \"num_bits\": fp.GetNumBits(),\n        \"on_bits\": list(fp.GetOnBits()),\n        \"fp_type\": t,\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "generate_fingerprint",
+        "fp_type": "morgan",
+        "radius": 2,
+        "n_bits": 2048
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 328
+      }
+    },
+    {
+      "desc": "Murcko scaffold of caffeine",
+      "id": "scaf",
+      "ref": "custom:node_d674c455",
+      "title": "Murcko Scaffold",
+      "kind": "script",
+      "label": "Murcko Scaffold",
+      "origin": "custom:node_d674c455",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        },
+        {
+          "id": "include_chirality",
+          "name": "include_chirality",
+          "dtype": "bool",
+          "description": "Keep stereochemistry in the scaffold SMILES",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "scaffold_smiles",
+          "name": "scaffold_smiles",
+          "dtype": "string",
+          "description": "Murcko (Bemis-Murcko) scaffold SMILES"
+        },
+        {
+          "id": "generic_scaffold_smiles",
+          "name": "generic_scaffold_smiles",
+          "dtype": "string",
+          "description": "Generic scaffold SMILES: all atoms C, all bonds single"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def murcko_scaffold(smiles=\"\", include_chirality=False):\n    from rdkit import Chem\n    from rdkit.Chem.Scaffolds import MurckoScaffold\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    scaffold = MurckoScaffold.GetScaffoldForMol(mol)\n    generic = MurckoScaffold.MakeScaffoldGeneric(scaffold) if scaffold.GetNumAtoms() else scaffold\n\n    result = {\n        \"scaffold_smiles\": Chem.MolToSmiles(scaffold, isomericSmiles=include_chirality),\n        \"generic_scaffold_smiles\": Chem.MolToSmiles(generic),\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "murcko_scaffold"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 570
+      }
+    },
+    {
+      "desc": "QED and rule checks for diclofenac",
+      "id": "qed",
+      "ref": "custom:node_4636bf69",
+      "title": "Drug Likeness Score",
+      "kind": "script",
+      "label": "Drug Likeness Score",
+      "origin": "custom:node_4636bf69",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "drug_likeness",
+          "name": "drug_likeness",
+          "dtype": "dict",
+          "description": "QED score + its component properties + Lipinski RO5 and Veber violation counts with pass flags",
+          "fields": [
+            "QED",
+            "MW",
+            "ALOGP",
+            "HBA",
+            "HBD",
+            "PSA",
+            "ROTB",
+            "AROM",
+            "ALERTS",
+            "LipinskiViolations",
+            "LipinskiPass",
+            "VeberViolations",
+            "VeberPass"
+          ]
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def drug_likeness(smiles=\"\"):\n    from rdkit import Chem\n    from rdkit.Chem import QED, rdMolDescriptors\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    props = QED.properties(mol)  # MW, ALOGP, HBA, HBD, PSA, ROTB, AROM, ALERTS\n    lipinski_violations = (\n        int(props.MW > 500)\n        + int(props.ALOGP > 5)\n        + int(props.HBD > 5)\n        + int(props.HBA > 10)\n    )\n    tpsa = rdMolDescriptors.CalcTPSA(mol)\n    veber_violations = int(tpsa > 140) + int(props.ROTB > 10)\n\n    drug_likeness = {\n        \"QED\": QED.qed(mol),\n        \"MW\": props.MW,\n        \"ALOGP\": props.ALOGP,\n        \"HBA\": props.HBA,\n        \"HBD\": props.HBD,\n        \"PSA\": props.PSA,\n        \"ROTB\": props.ROTB,\n        \"AROM\": props.AROM,\n        \"ALERTS\": props.ALERTS,\n        \"LipinskiViolations\": lipinski_violations,\n        \"LipinskiPass\": lipinski_violations == 0,\n        \"VeberViolations\": veber_violations,\n        \"VeberPass\": veber_violations == 0,\n    }\n    result = {\"drug_likeness\": drug_likeness}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "drug_likeness"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 164
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "in_desc.value",
+      "to": "desc.smiles"
+    },
+    {
+      "from": "in_fp.value",
+      "to": "fp.smiles"
+    },
+    {
+      "from": "in_scaf.value",
+      "to": "scaf.smiles"
+    },
+    {
+      "from": "in_desc.value",
+      "to": "qed.smiles"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

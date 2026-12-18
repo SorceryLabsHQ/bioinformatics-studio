@@ -1,0 +1,208 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a244030dbc0bcfba",
+  "name": "rdk-dk-s03-tautomer-prepare",
+  "meta": {
+    "created": "2026-12-05T02:23:00.540Z",
+    "modified": "2026-12-05T02:23:00.540Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Enumerate dopamine tautomers (max 8)",
+      "id": "taut",
+      "ref": "custom:node_ace29388",
+      "kind": "script",
+      "title": "Enumerate Tautomers",
+      "label": "Enumerate Tautomers",
+      "origin": "custom:node_ace29388",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        },
+        {
+          "id": "max_tautomers",
+          "name": "max_tautomers",
+          "dtype": "int",
+          "description": "Maximum number of tautomers to enumerate",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "tautomers",
+          "name": "tautomers",
+          "dtype": "list",
+          "description": "SMILES of all tautomers found"
+        },
+        {
+          "id": "canonical_tautomer",
+          "name": "canonical_tautomer",
+          "dtype": "string",
+          "description": "Canonical tautomer SMILES"
+        },
+        {
+          "id": "num_tautomers",
+          "name": "num_tautomers",
+          "dtype": "int",
+          "description": "Number of tautomers found"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def enumerate_tautomers(smiles=\"\", max_tautomers=1000):\n    from rdkit import Chem\n    from rdkit.Chem.MolStandardize import rdMolStandardize\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    enumerator = rdMolStandardize.TautomerEnumerator()\n    enumerator.SetMaxTautomers(int(max_tautomers))\n    tauts = sorted({Chem.MolToSmiles(t) for t in enumerator.Enumerate(mol)})\n    canon = Chem.MolToSmiles(rdMolStandardize.CanonicalTautomer(mol))\n\n    result = {\"tautomers\": tauts, \"canonical_tautomer\": canon, \"num_tautomers\": len(tauts)}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "enumerate_tautomers",
+        "max_tautomers": 8
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Draw tautomer set grid PNG",
+      "id": "grid",
+      "ref": "custom:node_bd0d8fb9",
+      "kind": "script",
+      "title": "Draw Molecule Grid",
+      "label": "Draw Molecule Grid",
+      "origin": "custom:node_bd0d8fb9",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles_list",
+          "name": "smiles_list",
+          "dtype": "list",
+          "description": "SMILES to draw",
+          "role": "data"
+        },
+        {
+          "id": "output_path",
+          "name": "output_path",
+          "dtype": "file",
+          "description": "PNG destination path",
+          "role": "sink"
+        },
+        {
+          "id": "mols_per_row",
+          "name": "mols_per_row",
+          "dtype": "int",
+          "description": "Molecules per grid row",
+          "role": "param"
+        },
+        {
+          "id": "cell_width",
+          "name": "cell_width",
+          "dtype": "int",
+          "description": "Cell width in pixels",
+          "role": "param"
+        },
+        {
+          "id": "cell_height",
+          "name": "cell_height",
+          "dtype": "int",
+          "description": "Cell height in pixels",
+          "role": "param"
+        },
+        {
+          "id": "legends",
+          "name": "legends",
+          "dtype": "string",
+          "description": "Comma-separated captions, one per molecule",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "image_path",
+          "name": "image_path",
+          "dtype": "file",
+          "description": "Path of the grid PNG that was written"
+        },
+        {
+          "id": "num_drawn",
+          "name": "num_drawn",
+          "dtype": "int",
+          "description": "Number of molecules drawn"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def draw_molecule_grid(smiles_list=[], output_path=\"molecule_grid.png\", mols_per_row=4, cell_width=250, cell_height=200, legends=\"\"):\n    from rdkit import Chem\n    from rdkit.Chem import Draw\n\n    mols = []\n    for smi in smiles_list or []:\n        m = Chem.MolFromSmiles(smi)\n        if m is not None:\n            Draw.rdMolDraw2D.PrepareMolForDrawing(m)\n            mols.append(m)\n    if not mols:\n        raise ValueError(\"No valid molecules to draw\")\n\n    legends_list = [l.strip() for l in (legends or \"\").split(\",\") if l.strip()]\n    img = Draw.MolsToGridImage(\n        mols,\n        molsPerRow=int(mols_per_row),\n        subImgSize=(int(cell_width), int(cell_height)),\n        legends=legends_list[: len(mols)] or None,\n    )\n    img.save(output_path)\n\n    result = {\"image_path\": output_path, \"num_drawn\": len(mols)}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "draw_molecule_grid",
+        "output_path": "${WORKSPACE}/data/rdkit-docking-dataset/results/short/rdk-dk-s03-tautomer-prepare/tautomers.png"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "id": "in_taut_smiles",
+      "ref": "sys:data:string",
+      "title": "taut smiles",
+      "desc": "Input smiles for taut",
+      "kind": "tool",
+      "label": "taut smiles",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "NCCc1ccc(O)c(O)c1"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 332
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "taut.tautomers",
+      "to": "grid.smiles_list"
+    },
+    {
+      "from": "in_taut_smiles.value",
+      "to": "taut.smiles"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

@@ -1,0 +1,127 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a243eeaedbde90bc",
+  "name": "rd-s10-hydrogen-handling",
+  "meta": {
+    "created": "2026-12-05T02:00:45.531Z",
+    "modified": "2026-12-05T02:00:45.531Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Glucose SMILES for hydrogen handling",
+      "id": "in_smiles",
+      "ref": "sys:data:string",
+      "title": "glucose_smiles",
+      "kind": "tool",
+      "label": "glucose_smiles",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "OC[C@H]1O[C@@H](O)[C@H](O)[C@@H](O)[C@H]1O"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Add explicit hydrogens with coordinates to glucose",
+      "id": "hadd",
+      "ref": "custom:node_e3c0dae9",
+      "title": "Add / Remove Hydrogens",
+      "kind": "script",
+      "label": "Add / Remove Hydrogens",
+      "origin": "custom:node_e3c0dae9",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        },
+        {
+          "id": "add_hs",
+          "name": "add_hs",
+          "dtype": "bool",
+          "description": "True = add explicit hydrogens, False = remove them",
+          "role": "param"
+        },
+        {
+          "id": "add_coords",
+          "name": "add_coords",
+          "dtype": "bool",
+          "description": "Give added hydrogens placeholder coordinates",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES after hydrogen handling"
+        },
+        {
+          "id": "molblock",
+          "name": "molblock",
+          "dtype": "string",
+          "description": "Mol block after hydrogen handling"
+        },
+        {
+          "id": "num_atoms",
+          "name": "num_atoms",
+          "dtype": "int",
+          "description": "Total atom count"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def manage_hydrogens(smiles=\"\", add_hs=True, add_coords=False):\n    from rdkit import Chem\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    mol = Chem.AddHs(mol, addCoords=add_coords) if add_hs else Chem.RemoveHs(mol)\n\n    result = {\n        \"smiles\": Chem.MolToSmiles(mol),\n        \"molblock\": Chem.MolToMolBlock(mol),\n        \"num_atoms\": mol.GetNumAtoms(),\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "manage_hydrogens",
+        "add_hs": true,
+        "add_coords": true
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "in_smiles.value",
+      "to": "hadd.smiles"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

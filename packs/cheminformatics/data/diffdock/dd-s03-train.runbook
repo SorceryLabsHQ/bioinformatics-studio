@@ -1,0 +1,485 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a2442aefffbe9985",
+  "name": "dd-s03-train",
+  "meta": {
+    "created": "2026-12-05T03:06:34.367Z",
+    "modified": "2026-12-05T03:11:49.308Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "id": "in_dataset",
+      "kind": "tool",
+      "ref": "sys:data:string",
+      "label": "DiffDock training dataset dir",
+      "params": {
+        "value": "${WORKSPACE}/data/diffdock-dataset"
+      },
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      },
+      "title": "DiffDock training dataset dir",
+      "desc": "PDBBind-style DiffDock training dataset directory (populated before the GPU run)",
+      "language": "",
+      "type": "tool"
+    },
+    {
+      "id": "in_repo",
+      "kind": "tool",
+      "ref": "sys:data:string",
+      "label": "DiffDock repo checkout",
+      "params": {
+        "value": "${HOME}/.cache/biostudio/diffdock"
+      },
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 136
+      },
+      "title": "DiffDock repo checkout",
+      "desc": "DiffDock repository checkout containing train.py",
+      "language": "",
+      "type": "tool"
+    },
+    {
+      "id": "in_python",
+      "kind": "tool",
+      "ref": "sys:data:string",
+      "label": "DiffDock python env",
+      "params": {
+        "value": "/opt/anaconda3/envs/diffdock-biostudio/bin/python"
+      },
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 272
+      },
+      "title": "DiffDock python env",
+      "desc": "Python executable inside the DiffDock runtime environment",
+      "language": "",
+      "type": "tool"
+    },
+    {
+      "id": "qc",
+      "kind": "script",
+      "ref": "sys:script:python",
+      "label": "DiffDock: Dataset QC",
+      "params": {
+        "code": "def diffdock_dataset_qc(dataset_dir='', out_report='', min_complexes=1):\n    \"\"\"Inventory a PDBBind-style DiffDock training dataset: protein/ligand pairs and split files.\"\"\"\n    import os\n    import json\n    import glob\n    dataset_dir = str(dataset_dir).strip()\n    if not dataset_dir or not os.path.isdir(dataset_dir):\n        raise ValueError('dataset_dir does not exist: ' + str(dataset_dir))\n    pdbs = sorted(glob.glob(os.path.join(dataset_dir, '**', '*_protein.pdb'), recursive=True))\n    sdfs = sorted(glob.glob(os.path.join(dataset_dir, '**', '*_lig.sdf'), recursive=True))\n    csvs = sorted(glob.glob(os.path.join(dataset_dir, '**', '*.csv'), recursive=True))\n    def _stem(p):\n        b = os.path.basename(p)\n        return b.replace('_protein.pdb', '').replace('_lig.sdf', '')\n    protein_ids = {_stem(p) for p in pdbs}\n    ligand_ids = {_stem(p) for p in sdfs}\n    paired = sorted(protein_ids & ligand_ids)\n    n = len(paired)\n    ok = n >= int(min_complexes)\n    report = {'dataset_dir': dataset_dir, 'n_protein_pdb': len(pdbs), 'n_ligand_sdf': len(sdfs),\n              'n_paired_complexes': n, 'n_split_csv': len(csvs),\n              'split_files': [os.path.basename(c) for c in csvs],\n              'min_complexes': int(min_complexes), 'dataset_ok': ok,\n              'note': 'expects DiffDock PDBBind layout: <id>_protein.pdb + <id>_lig.sdf pairs plus split CSVs'}\n    if not str(out_report).strip():\n        out_report = os.path.join(os.environ.get('SORCERY_WS_ROOT', '.'), 'data', 'diffdock-dataset', 'outputs', 'dd-s03', 'dataset_qc.json')\n    os.makedirs(os.path.dirname(out_report) or '.', exist_ok=True)\n    with open(out_report, 'w') as fh:\n        json.dump(report, fh, indent=2)\n    print(f\"dataset QC: {n} paired complexes, {len(pdbs)} protein PDBs, {len(sdfs)} ligand SDFs, {len(csvs)} split CSVs -> ok={ok}\")\n    print('report: ' + out_report)\n    return {'report_json': out_report, 'n_complexes': n, 'dataset_ok': ok}\n",
+        "function_name": "diffdock_dataset_qc"
+      },
+      "in": [
+        {
+          "id": "dataset_dir",
+          "name": "dataset_dir",
+          "dtype": "file",
+          "description": "",
+          "role": "data",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "out_report",
+          "name": "out_report",
+          "dtype": "string",
+          "description": "",
+          "role": "sink",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "min_complexes",
+          "name": "min_complexes",
+          "dtype": "int",
+          "description": "",
+          "role": "param",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "out": [
+        {
+          "id": "report_json",
+          "name": "report_json",
+          "dtype": "any",
+          "description": "",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "n_complexes",
+          "name": "n_complexes",
+          "dtype": "int",
+          "description": "",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "dataset_ok",
+          "name": "dataset_ok",
+          "dtype": "any",
+          "description": "",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "ui": {
+        "output_open": true,
+        "x": 316,
+        "y": 0
+      },
+      "tags": [],
+      "tunables": [],
+      "env": {},
+      "description": "Inventory PDBBind-style complexes: protein/ligand pairs and split CSVs",
+      "title": "DiffDock: Dataset QC",
+      "language": "python",
+      "type": "script"
+    },
+    {
+      "id": "train",
+      "kind": "script",
+      "ref": "sys:script:python",
+      "label": "DiffDock: Train Model",
+      "params": {
+        "code": "def diffdock_train(dataset_dir='', dataset_ok=True, diffdock_repo='', diffdock_python='', diffdock_conda_env='diffdock-runtime', epochs=50, batch_size=16, learning_rate=0.01, require_gpu=True, dry_run=True, out_dir='', out_manifest='', out_log=''):\n    \"\"\"Launch DiffDock training on a PDBBind-style dataset; dry_run writes a command manifest without executing.\"\"\"\n    import os\n    import json\n    import shutil\n    import subprocess\n    root = os.environ.get('SORCERY_WS_ROOT', '.')\n    out_dir = str(out_dir).strip() or os.path.join(root, 'data', 'diffdock-dataset', 'outputs', 'dd-s03', 'train_out')\n    out_manifest = str(out_manifest).strip() or os.path.join(root, 'data', 'diffdock-dataset', 'outputs', 'dd-s03', 'train_manifest.json')\n    out_log = str(out_log).strip() or os.path.join(root, 'data', 'diffdock-dataset', 'outputs', 'dd-s03', 'train_run.log')\n    for p in (out_dir, os.path.dirname(out_manifest), os.path.dirname(out_log)):\n        os.makedirs(p, exist_ok=True)\n    repo = str(diffdock_repo or os.environ.get('DIFFDOCK_REPO') or os.path.join(os.path.expanduser('~'), '.cache', 'biostudio', 'diffdock'))\n    train_py = os.path.join(repo, 'train.py')\n    repo_ok = os.path.isfile(train_py)\n    dataset_dir = str(dataset_dir).strip()\n    dataset_present = bool(dataset_dir) and os.path.isdir(dataset_dir)\n    env_name = str(diffdock_conda_env or 'diffdock-runtime')\n    cmd_head = [diffdock_python, 'train.py'] if diffdock_python else ['conda', 'run', '-n', env_name, 'python', 'train.py']\n    cmd = cmd_head + ['--data_dir', dataset_dir, '--epochs', str(int(epochs)), '--batch_size', str(int(batch_size)), '--lr', str(learning_rate), '--log_dir', out_dir]\n    if dry_run:\n        manifest = {'status': 'dry_run', 'message': 'training command manifest written; no training was executed and no GPU was required',\n                    'command': cmd, 'repo': repo, 'train_py_found': repo_ok, 'dataset_dir': dataset_dir,\n                    'dataset_ok': bool(dataset_ok) and dataset_present,\n                    'command_template_note': 'verify --data_dir/--epochs/--batch_size/--lr/--log_dir against the argparse in this checkout train.py before the GPU run',\n                    'require_gpu': bool(require_gpu)}\n        with open(out_manifest, 'w') as fh:\n            json.dump(manifest, fh, indent=2)\n        with open(out_log, 'w') as fh:\n            fh.write('DRY RUN: ' + ' '.join(cmd) + '\\n')\n        print('dry run: training command manifest written to ' + out_manifest)\n        return {'output_dir': out_dir, 'manifest_json': out_manifest, 'log_file': out_log, 'status': 'dry_run'}\n    if not repo_ok:\n        raise RuntimeError('DiffDock train.py not found at ' + train_py + '; set diffdock_repo to a checkout with training code')\n    if not dataset_present or not dataset_ok:\n        raise RuntimeError('training dataset missing or failed QC: ' + dataset_dir + ' (run the dataset QC node first)')\n    if require_gpu:\n        nvidia = shutil.which('nvidia-smi')\n        gpu_ok = False\n        if nvidia:\n            probe = subprocess.run([nvidia], capture_output=True, text=True)\n            gpu_ok = probe.returncode == 0 and bool((probe.stdout or '').strip())\n        if not gpu_ok:\n            raise RuntimeError('DiffDock GPU capability is unavailable: nvidia-smi was not found or returned no GPU. Training requires the CUDA machine.')\n    try:\n        proc = subprocess.run(cmd, check=True, capture_output=True, text=True, cwd=repo)\n    except subprocess.CalledProcessError as exc:\n        tail = ((exc.stderr or '') + '\\n' + (exc.stdout or ''))[-3000:]\n        with open(out_log, 'w') as fh:\n            fh.write(tail)\n        raise RuntimeError('DiffDock training failed with exit ' + str(exc.returncode) + ': ' + tail)\n    with open(out_log, 'w') as fh:\n        fh.write((proc.stdout or '') + '\\n' + (proc.stderr or ''))\n    manifest = {'status': 'completed', 'command': cmd, 'repo': repo, 'dataset_dir': dataset_dir, 'epochs': int(epochs), 'batch_size': int(batch_size), 'learning_rate': learning_rate}\n    with open(out_manifest, 'w') as fh:\n        json.dump(manifest, fh, indent=2)\n    print('training complete: manifest at ' + out_manifest)\n    return {'output_dir': out_dir, 'manifest_json': out_manifest, 'log_file': out_log, 'status': 'completed'}\n",
+        "function_name": "diffdock_train"
+      },
+      "in": [
+        {
+          "id": "dataset_dir",
+          "name": "dataset_dir",
+          "dtype": "file",
+          "description": "",
+          "role": "data",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "dataset_ok",
+          "name": "dataset_ok",
+          "dtype": "bool",
+          "description": "",
+          "role": "param",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "diffdock_repo",
+          "name": "diffdock_repo",
+          "dtype": "string",
+          "description": "",
+          "role": "param",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "diffdock_python",
+          "name": "diffdock_python",
+          "dtype": "string",
+          "description": "",
+          "role": "param",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "diffdock_conda_env",
+          "name": "diffdock_conda_env",
+          "dtype": "string",
+          "description": "",
+          "role": "param",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "epochs",
+          "name": "epochs",
+          "dtype": "int",
+          "description": "",
+          "role": "param",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "batch_size",
+          "name": "batch_size",
+          "dtype": "int",
+          "description": "",
+          "role": "param",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "learning_rate",
+          "name": "learning_rate",
+          "dtype": "float",
+          "description": "",
+          "role": "param",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "require_gpu",
+          "name": "require_gpu",
+          "dtype": "bool",
+          "description": "",
+          "role": "param",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "dry_run",
+          "name": "dry_run",
+          "dtype": "bool",
+          "description": "",
+          "role": "param",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "out_dir",
+          "name": "out_dir",
+          "dtype": "file",
+          "description": "",
+          "role": "sink",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "out_manifest",
+          "name": "out_manifest",
+          "dtype": "string",
+          "description": "",
+          "role": "sink",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "out_log",
+          "name": "out_log",
+          "dtype": "string",
+          "description": "",
+          "role": "sink",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "out": [
+        {
+          "id": "output_dir",
+          "name": "output_dir",
+          "dtype": "file",
+          "description": "",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "manifest_json",
+          "name": "manifest_json",
+          "dtype": "any",
+          "description": "",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "log_file",
+          "name": "log_file",
+          "dtype": "file",
+          "description": "",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "status",
+          "name": "status",
+          "dtype": "any",
+          "description": "",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "ui": {
+        "output_open": true,
+        "x": 712,
+        "y": 0
+      },
+      "tags": [],
+      "tunables": [],
+      "env": {},
+      "description": "Launch DiffDock training; dry_run writes a command manifest without touching the GPU",
+      "title": "DiffDock: Train Model",
+      "language": "python",
+      "type": "script"
+    },
+    {
+      "id": "gate",
+      "kind": "tool",
+      "ref": "sys:blueprint:gate",
+      "label": "Gate: training manifest exists",
+      "params": {
+        "message": "",
+        "approvers": [],
+        "timeout": 0,
+        "on_timeout": "abort",
+        "rules": [
+          {
+            "node": "train",
+            "op": "exists",
+            "path": "manifest_json",
+            "when_false": "ask"
+          }
+        ],
+        "rules_mode": "all",
+        "when_true": "approve",
+        "when_false": "ask"
+      },
+      "in": [
+        {
+          "id": "in",
+          "dtype": "any",
+          "required": true,
+          "multi": false
+        }
+      ],
+      "out": [
+        {
+          "id": "approved",
+          "dtype": "any",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "rejected",
+          "dtype": "any",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "feedback",
+          "dtype": "string",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "ui": {
+        "output_open": true,
+        "x": 1108,
+        "y": 0
+      },
+      "title": "Gate: training manifest exists",
+      "desc": "Defer to the user if the training manifest artifact is missing",
+      "language": "",
+      "type": "tool"
+    },
+    {
+      "id": "in_dataset_train",
+      "kind": "tool",
+      "ref": "sys:data:string",
+      "label": "DiffDock training dataset dir (train)",
+      "params": {
+        "value": "${WORKSPACE}/data/diffdock-dataset"
+      },
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 408
+      },
+      "title": "DiffDock training dataset dir (train)",
+      "desc": "Same dataset directory, dedicated input for the trainer node",
+      "language": "",
+      "type": "tool"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_auto0",
+      "from": "in_dataset.value",
+      "to": "qc.dataset_dir"
+    },
+    {
+      "id": "e_auto1",
+      "from": "qc.dataset_ok",
+      "to": "train.dataset_ok"
+    },
+    {
+      "id": "e_auto2",
+      "from": "in_dataset_train.value",
+      "to": "train.dataset_dir"
+    },
+    {
+      "id": "e_auto3",
+      "from": "in_repo.value",
+      "to": "train.diffdock_repo"
+    },
+    {
+      "id": "e_auto4",
+      "from": "in_python.value",
+      "to": "train.diffdock_python"
+    },
+    {
+      "id": "e_auto5",
+      "from": "train.manifest_json",
+      "to": "gate.in"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 61,
+      "y": 132.70454545454544
+    },
+    "zoom": 0.5795454545454546
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

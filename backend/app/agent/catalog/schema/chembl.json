@@ -1,0 +1,1 @@
+{"base_url": "https://www.ebi.ac.uk/chembl/api/data", "endpoints": ["/molecule/{id}.json", "/molecule/search.json?q={query}", "/activity.json", "/assay.json", "/target.json"], "note": "Add .json extension for JSON output. Use limit= parameter for pagination."}

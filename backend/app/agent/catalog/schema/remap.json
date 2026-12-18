@@ -1,0 +1,1 @@
+{"base_url": "https://remap2022.univ-amu.fr/api", "endpoints": [], "note": "ReMap2022 has NO working public REST API (remap2022.univ-amu.fr/api 404s; the :802 upstream is dead) — downloads are page-scraped TSVs. Report it unavailable rather than retrying routes."}

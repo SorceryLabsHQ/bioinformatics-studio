@@ -1,0 +1,1 @@
+{"base_url": "https://phenome.jax.org/api", "endpoints": ["/projects"], "note": "Mouse Phenome Database — /projects lists public study projects (verified reachable). Most other routes are not a stable public REST surface (404s); answer from the project list rather than guessing deeper paths."}

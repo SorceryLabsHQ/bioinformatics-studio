@@ -1,0 +1,212 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a24417e17713ccf7",
+  "name": "rd-s13-tautomer-stereo",
+  "meta": {
+    "created": "2026-12-05T02:45:45.463Z",
+    "modified": "2026-12-05T02:45:45.463Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Ibuprofen SMILES for tautomer enumeration",
+      "id": "in_taut",
+      "ref": "sys:data:string",
+      "title": "Ligand: ibuprofen SMILES",
+      "kind": "tool",
+      "label": "Ligand: ibuprofen SMILES",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "CC(C)Cc1ccc(cc1)C(C)C(=O)O"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Naproxen SMILES for stereoisomer enumeration",
+      "id": "in_stereo",
+      "ref": "sys:data:string",
+      "title": "Ligand: naproxen SMILES",
+      "kind": "tool",
+      "label": "Ligand: naproxen SMILES",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "COc1ccc2cc(ccc2c1)C(C)C(=O)O"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 138
+      }
+    },
+    {
+      "desc": "Enumerate ibuprofen tautomers",
+      "id": "taut",
+      "ref": "custom:node_ace29388",
+      "title": "Enumerate Tautomers",
+      "kind": "script",
+      "label": "Enumerate Tautomers",
+      "origin": "custom:node_ace29388",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        },
+        {
+          "id": "max_tautomers",
+          "name": "max_tautomers",
+          "dtype": "int",
+          "description": "Maximum number of tautomers to enumerate",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "tautomers",
+          "name": "tautomers",
+          "dtype": "list",
+          "description": "SMILES of all tautomers found"
+        },
+        {
+          "id": "canonical_tautomer",
+          "name": "canonical_tautomer",
+          "dtype": "string",
+          "description": "Canonical tautomer SMILES"
+        },
+        {
+          "id": "num_tautomers",
+          "name": "num_tautomers",
+          "dtype": "int",
+          "description": "Number of tautomers found"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def enumerate_tautomers(smiles=\"\", max_tautomers=1000):\n    from rdkit import Chem\n    from rdkit.Chem.MolStandardize import rdMolStandardize\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    enumerator = rdMolStandardize.TautomerEnumerator()\n    enumerator.SetMaxTautomers(int(max_tautomers))\n    tauts = sorted({Chem.MolToSmiles(t) for t in enumerator.Enumerate(mol)})\n    canon = Chem.MolToSmiles(rdMolStandardize.CanonicalTautomer(mol))\n\n    result = {\"tautomers\": tauts, \"canonical_tautomer\": canon, \"num_tautomers\": len(tauts)}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "enumerate_tautomers",
+        "max_tautomers": 10
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Enumerate naproxen stereoisomers",
+      "id": "stereo",
+      "ref": "custom:node_8e76523c",
+      "title": "Enumerate Stereoisomers",
+      "kind": "script",
+      "label": "Enumerate Stereoisomers",
+      "origin": "custom:node_8e76523c",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        },
+        {
+          "id": "max_isomers",
+          "name": "max_isomers",
+          "dtype": "int",
+          "description": "Cap on the number of stereoisomers",
+          "role": "param"
+        },
+        {
+          "id": "only_unassigned",
+          "name": "only_unassigned",
+          "dtype": "bool",
+          "description": "Only enumerate unassigned stereocenters (existing stereo stays fixed)",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "stereoisomers",
+          "name": "stereoisomers",
+          "dtype": "list",
+          "description": "Isomeric SMILES of all stereoisomers"
+        },
+        {
+          "id": "num_stereoisomers",
+          "name": "num_stereoisomers",
+          "dtype": "int",
+          "description": "Number of stereoisomers found"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def enumerate_stereoisomers(smiles=\"\", max_isomers=256, only_unassigned=True):\n    from rdkit import Chem\n    from rdkit.Chem.EnumerateStereoisomers import EnumerateStereoisomers, StereoEnumerationOptions\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    opts = StereoEnumerationOptions(onlyUnassigned=only_unassigned, maxIsomers=int(max_isomers))\n    isomers = sorted({Chem.MolToSmiles(m, isomericSmiles=True) for m in EnumerateStereoisomers(mol, options=opts)})\n\n    result = {\"stereoisomers\": isomers, \"num_stereoisomers\": len(isomers)}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "enumerate_stereoisomers",
+        "max_isomers": 8
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 216
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "in_taut.value",
+      "to": "taut.smiles"
+    },
+    {
+      "from": "in_stereo.value",
+      "to": "stereo.smiles"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

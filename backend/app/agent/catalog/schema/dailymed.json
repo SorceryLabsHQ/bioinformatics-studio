@@ -1,0 +1,1 @@
+{"base_url": "https://dailymed.nlm.nih.gov/dailymed/services/v2", "endpoints": ["/drugnames.json", "/spls.json", "/spls/{setid}.json", "/drugclasses.json"], "note": "Append .json or .xml format extension"}

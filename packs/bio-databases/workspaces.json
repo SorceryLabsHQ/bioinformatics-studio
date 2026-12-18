@@ -1,0 +1,6 @@
+{
+  "version": 2,
+  "folders": [
+    {"path": "/opt/seed/bio-databases", "name": "bio-databases", "copy": true}
+  ]
+}

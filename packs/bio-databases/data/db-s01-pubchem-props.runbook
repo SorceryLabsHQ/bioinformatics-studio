@@ -1,0 +1,198 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a2489db1eab08bc4",
+  "name": "db-s01-pubchem-props",
+  "meta": {
+    "created": "2026-12-05T23:50:23.978Z",
+    "modified": "2026-12-05T23:50:23.978Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "id": "drug_names",
+      "ref": "sys:data:list",
+      "title": "drug_names_20",
+      "desc": "20 common drug names to look up in PubChem",
+      "params": {
+        "value": [
+          "aspirin",
+          "ibuprofen",
+          "paracetamol",
+          "naproxen",
+          "diclofenac",
+          "caffeine",
+          "metformin",
+          "atorvastatin",
+          "omeprazole",
+          "amoxicillin",
+          "sertraline",
+          "fluoxetine",
+          "lisinopril",
+          "simvastatin",
+          "gabapentin",
+          "prednisone",
+          "warfarin",
+          "furosemide",
+          "montelukast",
+          "cetirizine"
+        ]
+      },
+      "kind": "tool",
+      "label": "drug_names_20",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "list"
+        }
+      ],
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "resolve_cids",
+      "kind": "script",
+      "ref": "sys:script:python",
+      "label": "PubChem: Resolve Names to CIDs",
+      "params": {
+        "code": "def resolve_cids(drug_names=None):\n    import json\n    import requests\n\n    names = list(drug_names or [])\n    cids, rows = [], []\n    for n in names:\n        cid = None\n        try:\n            r = requests.get(\n                f\"https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/{n}/cids/TXT\",\n                timeout=20,\n            )\n            if r.ok and r.text.strip():\n                cid = int(r.text.strip().split()[0])\n        except Exception as e:\n            rows.append({\"name\": n, \"cid\": None, \"error\": str(e)[:80]})\n            continue\n        rows.append({\"name\": n, \"cid\": cid})\n        if cid is not None:\n            cids.append(cid)\n\n    print(json.dumps({\"n_names\": len(names), \"n_resolved\": len(cids), \"rows\": rows}, indent=2))\n    return {\"cids\": cids, \"rows\": rows, \"n_resolved\": len(cids)}",
+        "function_name": "resolve_cids"
+      },
+      "tags": [],
+      "tunables": [],
+      "env": {},
+      "in": [
+        {
+          "id": "drug_names",
+          "name": "drug_names",
+          "dtype": "list",
+          "description": "",
+          "role": "data"
+        }
+      ],
+      "out": [
+        {
+          "id": "cids",
+          "name": "cids",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "rows",
+          "name": "rows",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "n_resolved",
+          "name": "n_resolved",
+          "dtype": "int",
+          "description": ""
+        }
+      ],
+      "description": "Adapter: resolve each drug name to its PubChem CID via PUG REST (the pack has no batch name search)",
+      "title": "PubChem: Resolve Names to CIDs",
+      "language": "python",
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "id": "props",
+      "ref": "custom:node_5cc408d9",
+      "title": "PubChem \u2014 Get Properties",
+      "desc": "Fetch physicochemical properties for the resolved CIDs",
+      "params": {
+        "code": "def pubchem_get_properties(cids: list='', properties: list=''):\n    import json as _json\n    from app.routes.ai_chat_agent.bio_fetchers import execute_database_operation\n    def _as_list(v):\n        if isinstance(v, (list, tuple)):\n            return list(v)\n        s = str(v).strip()\n        if not s:\n            return []\n        if s.startswith(\"[\"):\n            return _json.loads(s)\n        return [x.strip() for x in s.split(\",\") if x.strip()]\n\n    kwargs = {}\n    kwargs[\"cids\"] = _as_list(cids)\n    kwargs[\"properties\"] = _as_list(properties)\n\n    res = execute_database_operation(\"pubchem\", \"get_properties\", **kwargs)\n    result = {\n        \"success\": bool(res.get(\"success\")) if isinstance(res, dict) else False,\n        \"result\": res.get(\"result\", res) if isinstance(res, dict) else res,\n        \"error\": res.get(\"error\", \"\") if isinstance(res, dict) else \"unexpected result\",\n    }\n    print(_json.dumps(result, indent=2, default=str))\n    return result\n\n_kw = {k: globals()[k] for k in ('cids', 'properties') if k in globals()}\n_res = pubchem_get_properties(**_kw)\nglobals().update(_res if isinstance(_res, dict) else {'result': _res})\n",
+        "function_name": "pubchem_get_properties",
+        "properties": [
+          "MolecularFormula",
+          "MolecularWeight",
+          "SMILES",
+          "XLogP",
+          "TPSA",
+          "HBondDonorCount",
+          "HBondAcceptorCount",
+          "RotatableBondCount"
+        ]
+      },
+      "kind": "script",
+      "label": "PubChem \u2014 Get Properties",
+      "origin": "custom:node_5cc408d9",
+      "language": "python",
+      "in": [
+        {
+          "id": "cids",
+          "name": "cids",
+          "dtype": "list",
+          "description": "List of PubChem CIDs",
+          "role": "data"
+        },
+        {
+          "id": "properties",
+          "name": "properties",
+          "dtype": "list",
+          "description": "List of property names (e.g., [\"MolecularWeight\", \"MolecularFormula\"])",
+          "role": "data"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "bool",
+          "description": "Whether the query succeeded"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "Raw result payload from PubChem.get_properties"
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "string",
+          "description": "Error message if the query failed"
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "drug_names.value",
+      "to": "resolve_cids.drug_names"
+    },
+    {
+      "from": "resolve_cids.cids",
+      "to": "props.cids"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

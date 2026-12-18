@@ -1,0 +1,158 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_766bbbc6775a43ef",
+  "name": "db-s0940-pathway-enrichment-lookup",
+  "meta": {
+    "created": "2026-12-06T01:58:25.000Z",
+    "modified": "2026-12-06T01:58:25.000Z",
+    "author": "",
+    "tags": [
+      "database",
+      "short"
+    ]
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "id": "genes_in",
+      "ref": "sys:data:list",
+      "title": "gene_list",
+      "desc": "Input: gene list to enrich (HGNC symbols)",
+      "kind": "tool",
+      "label": "gene_list",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "list"
+        }
+      ],
+      "params": {
+        "value": [
+          "MYC",
+          "TP53",
+          "STAT3",
+          "RELA",
+          "FOXA1",
+          "ESR1",
+          "NFKB1",
+          "HIF1A",
+          "JUN",
+          "FOS"
+        ]
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "enrich",
+      "ref": "custom:node_c90cffe6",
+      "kind": "script",
+      "title": "Enrichr \u2014 Enrich",
+      "label": "Enrichr \u2014 Enrich",
+      "origin": "custom:node_c90cffe6",
+      "language": "python",
+      "in": [
+        {
+          "id": "gene_list",
+          "name": "gene_list",
+          "dtype": "list",
+          "description": "gene_list parameter",
+          "role": "data"
+        },
+        {
+          "id": "library",
+          "name": "library",
+          "dtype": "string",
+          "description": "library parameter",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "bool",
+          "description": "Whether the query succeeded"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "Raw result payload from Enrichr.enrich"
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "string",
+          "description": "Error message if the query failed"
+        }
+      ],
+      "params": {
+        "code": "def enrichr_enrich(gene_list='', library='GO_Biological_Process_2023'):\n    import json as _json\n    from app.routes.ai_chat_agent.bio_fetchers import execute_database_operation\n    def _as_list(v):\n        if isinstance(v, (list, tuple)):\n            return list(v)\n        s = str(v).strip()\n        if not s:\n            return []\n        if s.startswith(\"[\"):\n            return _json.loads(s)\n        return [x.strip() for x in s.split(\",\") if x.strip()]\n\n    kwargs = {}\n    kwargs[\"gene_list\"] = _as_list(gene_list)\n    kwargs[\"library\"] = library\n\n    res = execute_database_operation(\"enrichr\", \"enrich\", **kwargs)\n    result = {\n        \"success\": bool(res.get(\"success\")) if isinstance(res, dict) else False,\n        \"result\": res.get(\"result\", res) if isinstance(res, dict) else res,\n        \"error\": res.get(\"error\", \"\") if isinstance(res, dict) else \"unexpected result\",\n    }\n    print(_json.dumps(result, indent=2, default=str))\n    return result\n\n_kw = {k: globals()[k] for k in ('gene_list', 'library') if k in globals()}\n_res = enrichr_enrich(**_kw)\nglobals().update(_res if isinstance(_res, dict) else {'result': _res})\n",
+        "function_name": "enrichr_enrich",
+        "library": "ChEA_2022"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      },
+      "desc": "Enrichr \u2014 Enrich"
+    },
+    {
+      "id": "libs",
+      "ref": "custom:node_af457533",
+      "kind": "script",
+      "title": "Enrichr \u2014 Get Libraries",
+      "label": "Enrichr \u2014 Get Libraries",
+      "origin": "custom:node_af457533",
+      "language": "python",
+      "in": [],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "bool",
+          "description": "Whether the query succeeded"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "Raw result payload from Enrichr.get_libraries"
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "string",
+          "description": "Error message if the query failed"
+        }
+      ],
+      "params": {
+        "code": "def enrichr_get_libraries():\n    import json as _json\n    from app.routes.ai_chat_agent.bio_fetchers import execute_database_operation\n\n    kwargs = {}\n    pass\n\n    res = execute_database_operation(\"enrichr\", \"get_libraries\", **kwargs)\n    result = {\n        \"success\": bool(res.get(\"success\")) if isinstance(res, dict) else False,\n        \"result\": res.get(\"result\", res) if isinstance(res, dict) else res,\n        \"error\": res.get(\"error\", \"\") if isinstance(res, dict) else \"unexpected result\",\n    }\n    print(_json.dumps(result, indent=2, default=str))\n    return result\n\n_kw = {k: globals()[k] for k in () if k in globals()}\n_res = enrichr_get_libraries(**_kw)\nglobals().update(_res if isinstance(_res, dict) else {'result': _res})\n",
+        "function_name": "enrichr_get_libraries"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 210
+      },
+      "desc": "Enrichr \u2014 Get Libraries"
+    }
+  ],
+  "edges": [
+    {
+      "from": "genes_in.value",
+      "to": "enrich.gene_list"
+    }
+  ]
+}

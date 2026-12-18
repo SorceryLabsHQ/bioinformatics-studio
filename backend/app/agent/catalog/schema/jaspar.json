@@ -1,0 +1,1 @@
+{"base_url": "https://jaspar.elixir.no/api/v1", "endpoints": ["/matrix/", "/matrix/{id}/", "/matrix/?tax_id=9606", "/matrix/?collection=CORE", "/taxon/", "/inference/"], "parameters": ["tax_id", "collection", "release", "page", "page_size"], "note": "Matrix IDs follow format MA####.# (e.g., MA0002.2). Use tax_id=9606 for human."}

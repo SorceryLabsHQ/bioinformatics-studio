@@ -1,0 +1,291 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a243f046378a28be",
+  "name": "rd-m10-shape-profile",
+  "meta": {
+    "created": "2026-12-05T02:02:29.815Z",
+    "modified": "2026-12-05T02:02:29.815Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Naproxen SMILES for 3D work",
+      "id": "nap_smiles",
+      "ref": "sys:data:string",
+      "title": "naproxen_smiles",
+      "kind": "tool",
+      "label": "naproxen_smiles",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "COc1ccc2cc(C(C)C(=O)O)ccc2c1"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Embed and optimize a 3D conformer of naproxen",
+      "id": "conformer",
+      "ref": "custom:node_ad1a2778",
+      "title": "Generate Conformer",
+      "kind": "script",
+      "label": "Generate Conformer",
+      "origin": "custom:node_ad1a2778",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        },
+        {
+          "id": "random_seed",
+          "name": "random_seed",
+          "dtype": "int",
+          "description": "Random seed for reproducible embedding",
+          "role": "param"
+        },
+        {
+          "id": "optimize",
+          "name": "optimize",
+          "dtype": "bool",
+          "description": "Run force-field optimization after embedding",
+          "role": "param"
+        },
+        {
+          "id": "max_iters",
+          "name": "max_iters",
+          "dtype": "int",
+          "description": "Force-field optimization iteration cap",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "molblock_3d",
+          "name": "molblock_3d",
+          "dtype": "string",
+          "description": "Mol block with embedded + optimized 3D coordinates"
+        },
+        {
+          "id": "converged",
+          "name": "converged",
+          "dtype": "bool",
+          "description": "True if force-field optimization converged"
+        },
+        {
+          "id": "force_field",
+          "name": "force_field",
+          "dtype": "string",
+          "description": "Force field used: mmff | uff | none"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def generate_conformer(smiles=\"\", random_seed=42, optimize=True, max_iters=500):\n    from rdkit import Chem\n    from rdkit.Chem import AllChem\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n    mol = Chem.AddHs(mol)\n\n    params = AllChem.ETKDGv3()\n    params.randomSeed = int(random_seed)\n    if AllChem.EmbedMolecule(mol, params) != 0:\n        raise ValueError(\"3D embedding failed\")\n\n    converged = True\n    force_field = \"none\"\n    if optimize:\n        if AllChem.MMFFHasAllMoleculeParams(mol):\n            force_field = \"mmff\"\n            converged = AllChem.MMFFOptimizeMolecule(mol, maxIters=int(max_iters)) == 0\n        else:\n            force_field = \"uff\"\n            converged = AllChem.UFFOptimizeMolecule(mol, maxIters=int(max_iters)) == 0\n\n    result = {\n        \"molblock_3d\": Chem.MolToMolBlock(mol),\n        \"converged\": converged,\n        \"force_field\": force_field,\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "generate_conformer",
+        "optimize": true,
+        "random_seed": 7
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Write the naproxen conformer to SDF + NGL spec",
+      "id": "ngl",
+      "ref": "custom:node_b4e7c2a1",
+      "title": "Molblock to NGL Spec",
+      "kind": "script",
+      "label": "Molblock to NGL Spec",
+      "origin": "custom:node_b4e7c2a1",
+      "language": "python",
+      "in": [
+        {
+          "id": "molblock_3d",
+          "name": "molblock_3d",
+          "dtype": "string",
+          "description": "3D mol block (e.g. from Generate Conformer)",
+          "role": "param"
+        },
+        {
+          "id": "output_path",
+          "name": "output_path",
+          "dtype": "file",
+          "description": "SDF destination path, e.g. out/conformer_3d.sdf",
+          "role": "sink"
+        },
+        {
+          "id": "name",
+          "name": "name",
+          "dtype": "string",
+          "description": "Display name in the NGL viewer",
+          "role": "param"
+        },
+        {
+          "id": "representation",
+          "name": "representation",
+          "dtype": "string",
+          "description": "NGL representation: ball+stick, licorice, spacefill, line...",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "structures",
+          "name": "structures",
+          "dtype": "any",
+          "description": "NGL structures spec list \u2014 connect to the NGL Viewer 'structures' input"
+        },
+        {
+          "id": "sdf_path",
+          "name": "sdf_path",
+          "dtype": "file",
+          "description": "Absolute path of the written SDF file"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def molblock_to_ngl_structures(molblock_3d=\"\", output_path=\"out/conformer_3d.sdf\", name=\"conformer\", representation=\"ball+stick\"):\n    import os\n    import json as _json\n\n    path = os.path.abspath(output_path or \"conformer_3d.sdf\")\n    os.makedirs(os.path.dirname(path), exist_ok=True)\n    with open(path, \"w\") as f:\n        f.write(molblock_3d)\n        if not molblock_3d.rstrip().endswith(\"$$$$\"):\n            f.write(\"\\n$$$$\\n\")\n\n    structures = [{\"file_path\": path, \"file_type\": \"sdf\", \"representation\": representation, \"name\": name}]\n    result = {\"structures\": structures, \"sdf_path\": path}\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "molblock_to_ngl_structures",
+        "output_path": "${WORKSPACE}/data/rdkit-dataset/results/medium/rd-m10/naproxen_3d.sdf",
+        "name": "naproxen_3d"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Compute 3D shape descriptors for naproxen",
+      "id": "desc3d",
+      "ref": "custom:node_ef3ecab5",
+      "title": "Calculate 3D Descriptors",
+      "kind": "script",
+      "label": "Calculate 3D Descriptors",
+      "origin": "custom:node_ef3ecab5",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        },
+        {
+          "id": "random_seed",
+          "name": "random_seed",
+          "dtype": "int",
+          "description": "Random seed for reproducible ETKDG embedding",
+          "role": "param"
+        },
+        {
+          "id": "optimize",
+          "name": "optimize",
+          "dtype": "bool",
+          "description": "Run MMFF (fallback UFF) geometry optimization after embedding",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "descriptors_3d",
+          "name": "descriptors_3d",
+          "dtype": "dict",
+          "description": "3D shape descriptors: PMI1-3, NPR1-2, asphericity, eccentricity, inertial shape factor, radius of gyration, spherocity index, PBF",
+          "fields": [
+            "PMI1",
+            "PMI2",
+            "PMI3",
+            "NPR1",
+            "NPR2",
+            "Asphericity",
+            "Eccentricity",
+            "InertialShapeFactor",
+            "RadiusOfGyration",
+            "SpherocityIndex",
+            "PBF"
+          ]
+        },
+        {
+          "id": "molblock_3d",
+          "name": "molblock_3d",
+          "dtype": "string",
+          "description": "Mol block with 3D coordinates"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def calculate_3d_descriptors(smiles=\"\", random_seed=42, optimize=True):\n    from rdkit import Chem\n    from rdkit.Chem import AllChem, rdMolDescriptors\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n    mol = Chem.AddHs(mol)\n\n    params = AllChem.ETKDGv3()\n    params.randomSeed = int(random_seed)\n    if AllChem.EmbedMolecule(mol, params) != 0:\n        raise ValueError(\"3D embedding failed\")\n\n    if optimize:\n        if AllChem.MMFFHasAllMoleculeParams(mol):\n            AllChem.MMFFOptimizeMolecule(mol)\n        else:\n            AllChem.UFFOptimizeMolecule(mol)\n\n    descriptors_3d = {\n        \"PMI1\": rdMolDescriptors.CalcPMI1(mol),\n        \"PMI2\": rdMolDescriptors.CalcPMI2(mol),\n        \"PMI3\": rdMolDescriptors.CalcPMI3(mol),\n        \"NPR1\": rdMolDescriptors.CalcNPR1(mol),\n        \"NPR2\": rdMolDescriptors.CalcNPR2(mol),\n        \"Asphericity\": rdMolDescriptors.CalcAsphericity(mol),\n        \"Eccentricity\": rdMolDescriptors.CalcEccentricity(mol),\n        \"InertialShapeFactor\": rdMolDescriptors.CalcInertialShapeFactor(mol),\n        \"RadiusOfGyration\": rdMolDescriptors.CalcRadiusOfGyration(mol),\n        \"SpherocityIndex\": rdMolDescriptors.CalcSpherocityIndex(mol),\n        \"PBF\": rdMolDescriptors.CalcPBF(mol),\n    }\n    result = {\"descriptors_3d\": descriptors_3d, \"molblock_3d\": Chem.MolToMolBlock(mol)}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "calculate_3d_descriptors",
+        "random_seed": 7
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 216
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "nap_smiles.value",
+      "to": "conformer.smiles"
+    },
+    {
+      "from": "conformer.molblock_3d",
+      "to": "ngl.molblock_3d"
+    },
+    {
+      "from": "nap_smiles.value",
+      "to": "desc3d.smiles"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

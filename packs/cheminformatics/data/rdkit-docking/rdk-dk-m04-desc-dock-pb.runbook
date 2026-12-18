@@ -1,0 +1,625 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a2441938a7e88037",
+  "name": "rdk-dk-m04-desc-dock-pb",
+  "meta": {
+    "created": "2026-12-05T02:47:13.319Z",
+    "modified": "2026-12-05T02:47:13.319Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Diclofenac SMILES feeding descriptor and dock branches",
+      "id": "in_lig",
+      "ref": "sys:data:string",
+      "title": "Ligand: diclofenac SMILES",
+      "kind": "tool",
+      "label": "Ligand: diclofenac SMILES",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "OC(=O)Cc1ccccc1Nc1c(Cl)cccc1Cl"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Mpro receptor PDB path for DiffDock and PoseBusters",
+      "id": "in_rec",
+      "ref": "sys:data:string",
+      "title": "Receptor: 6lu7 protein PDB",
+      "kind": "tool",
+      "label": "Receptor: 6lu7 protein PDB",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "${WORKSPACE}/data/docking-dataset/inputs/receptors/6lu7_protein.pdb"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 138
+      }
+    },
+    {
+      "desc": "2D descriptor battery for diclofenac",
+      "id": "desc",
+      "ref": "custom:node_efee1fb2",
+      "title": "Calculate Descriptors",
+      "kind": "script",
+      "label": "Calculate Descriptors",
+      "origin": "custom:node_efee1fb2",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "descriptors",
+          "name": "descriptors",
+          "dtype": "dict",
+          "description": "Dict of 2D descriptors: MolWt, ExactMolWt, MolLogP, MolMR, TPSA, NumHDonors, NumHAcceptors, NumRotatableBonds, ring counts, FractionCSP3, formula and more",
+          "fields": [
+            "MolWt",
+            "ExactMolWt",
+            "Formula",
+            "MolLogP",
+            "MolMR",
+            "TPSA",
+            "NumHDonors",
+            "NumHAcceptors",
+            "NumRotatableBonds",
+            "RingCount",
+            "NumAromaticRings",
+            "NumAliphaticRings",
+            "NumHeterocycles",
+            "HeavyAtomCount",
+            "FractionCSP3",
+            "NumAtoms",
+            "NumBonds",
+            "NumHeteroatoms",
+            "FormalCharge",
+            "NumRadicalElectrons",
+            "NumValenceElectrons",
+            "NumAmideBonds",
+            "NumBridgeheadAtoms",
+            "NumSpiroAtoms"
+          ]
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def calculate_descriptors(smiles=\"\"):\n    from rdkit import Chem\n    from rdkit.Chem import Descriptors, Crippen, rdMolDescriptors\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    descriptors = {\n        \"MolWt\": Descriptors.MolWt(mol),\n        \"ExactMolWt\": Descriptors.ExactMolWt(mol),\n        \"MolLogP\": Crippen.MolLogP(mol),\n        \"MolMR\": Crippen.MolMR(mol),\n        \"TPSA\": rdMolDescriptors.CalcTPSA(mol),\n        \"NumHDonors\": rdMolDescriptors.CalcNumHBD(mol),\n        \"NumHAcceptors\": rdMolDescriptors.CalcNumHBA(mol),\n        \"NumRotatableBonds\": rdMolDescriptors.CalcNumRotatableBonds(mol),\n        \"NumAromaticRings\": rdMolDescriptors.CalcNumAromaticRings(mol),\n        \"NumAliphaticRings\": rdMolDescriptors.CalcNumAliphaticRings(mol),\n        \"RingCount\": rdMolDescriptors.CalcNumRings(mol),\n        \"FractionCSP3\": rdMolDescriptors.CalcFractionCSP3(mol),\n        \"HeavyAtomCount\": mol.GetNumHeavyAtoms(),\n        \"NumHeteroatoms\": rdMolDescriptors.CalcNumHeteroatoms(mol),\n        \"NumValenceElectrons\": Descriptors.NumValenceElectrons(mol),\n        \"NumRadicalElectrons\": Descriptors.NumRadicalElectrons(mol),\n        \"NumAmideBonds\": rdMolDescriptors.CalcNumAmideBonds(mol),\n        \"NumHeterocycles\": rdMolDescriptors.CalcNumHeterocycles(mol),\n        \"NumSpiroAtoms\": rdMolDescriptors.CalcNumSpiroAtoms(mol),\n        \"NumBridgeheadAtoms\": rdMolDescriptors.CalcNumBridgeheadAtoms(mol),\n        \"FormalCharge\": Chem.GetFormalCharge(mol),\n        \"Formula\": rdMolDescriptors.CalcMolFormula(mol),\n        \"NumAtoms\": mol.GetNumAtoms(),\n        \"NumBonds\": mol.GetNumBonds(),\n    }\n    result = {\"descriptors\": descriptors}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "calculate_descriptors"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Canonicalize diclofenac SMILES via RDKit",
+      "id": "conv",
+      "ref": "custom:node_4f140115",
+      "title": "Convert Molecule Format",
+      "kind": "script",
+      "label": "Convert Molecule Format",
+      "origin": "custom:node_4f140115",
+      "language": "python",
+      "in": [
+        {
+          "id": "molecule",
+          "name": "molecule",
+          "dtype": "string",
+          "description": "Molecule text: SMILES, InChI, mol block or SMARTS",
+          "role": "param"
+        },
+        {
+          "id": "input_format",
+          "name": "input_format",
+          "dtype": "string",
+          "description": "Input format: auto | smiles | inchi | molblock | smarts (auto-detected by default)",
+          "role": "param"
+        },
+        {
+          "id": "isomeric_smiles",
+          "name": "isomeric_smiles",
+          "dtype": "bool",
+          "description": "Keep stereochemistry in the output SMILES",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "Canonical SMILES"
+        },
+        {
+          "id": "molblock",
+          "name": "molblock",
+          "dtype": "string",
+          "description": "MDL mol block (V2000)"
+        },
+        {
+          "id": "inchi",
+          "name": "inchi",
+          "dtype": "string",
+          "description": "InChI identifier"
+        },
+        {
+          "id": "inchikey",
+          "name": "inchikey",
+          "dtype": "string",
+          "description": "InChIKey identifier"
+        },
+        {
+          "id": "smarts",
+          "name": "smarts",
+          "dtype": "string",
+          "description": "SMARTS pattern of the molecule"
+        },
+        {
+          "id": "detected_format",
+          "name": "detected_format",
+          "dtype": "string",
+          "description": "Format that was detected/used for parsing"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def convert_molecule_format(molecule=\"\", input_format=\"auto\", isomeric_smiles=True):\n    from rdkit import Chem\n\n    text = (molecule or \"\").strip()\n    fmt = (input_format or \"auto\").lower()\n    if fmt == \"auto\":\n        if text.startswith(\"InChI=\"):\n            fmt = \"inchi\"\n        elif \"V2000\" in text or \"V3000\" in text or \"M  END\" in text:\n            fmt = \"molblock\"\n        else:\n            fmt = \"smiles\"\n\n    if fmt == \"smiles\":\n        mol = Chem.MolFromSmiles(text)\n    elif fmt == \"inchi\":\n        mol = Chem.MolFromInchi(text)\n    elif fmt in (\"molblock\", \"mol\", \"sdf\", \"sdfile\"):\n        mol = Chem.MolFromMolBlock(text)\n    elif fmt == \"smarts\":\n        mol = Chem.MolFromSmarts(text)\n    else:\n        raise ValueError(f\"Unsupported input_format: {input_format}\")\n\n    if mol is None:\n        raise ValueError(f\"Could not parse molecule as {fmt}\")\n\n    try:\n        inchi = Chem.MolToInchi(mol)\n        inchikey = Chem.MolToInchiKey(mol)\n    except Exception:\n        inchi = \"\"\n        inchikey = \"\"\n\n    result = {\n        \"smiles\": Chem.MolToSmiles(mol, isomericSmiles=isomeric_smiles),\n        \"molblock\": Chem.MolToMolBlock(mol),\n        \"inchi\": inchi,\n        \"inchikey\": inchikey,\n        \"smarts\": Chem.MolToSmarts(mol),\n        \"detected_format\": fmt,\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "convert_molecule_format",
+        "input_format": "smiles"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 164
+      }
+    },
+    {
+      "desc": "Blind-dock canonical diclofenac into 6lu7, CPU smoke",
+      "id": "predict",
+      "ref": "custom:node_df0001",
+      "title": "DiffDock: Predict Pose",
+      "kind": "script",
+      "label": "DiffDock: Predict Pose",
+      "origin": "custom:node_df0001",
+      "language": "python",
+      "in": [
+        {
+          "id": "protein_file",
+          "name": "protein_file",
+          "dtype": "file",
+          "description": "receptor protein PDB file",
+          "role": "data"
+        },
+        {
+          "id": "ligand_description",
+          "name": "ligand_description",
+          "dtype": "string",
+          "description": "ligand SMILES or RDKit-readable ligand file",
+          "role": "param"
+        },
+        {
+          "id": "protein_sequence",
+          "name": "protein_sequence",
+          "dtype": "string",
+          "description": "optional protein sequence fallback folded by DiffDock/ESMFold",
+          "role": "param"
+        },
+        {
+          "id": "complex_name",
+          "name": "complex_name",
+          "dtype": "string",
+          "description": "complex name used for the output subdirectory",
+          "role": "param"
+        },
+        {
+          "id": "samples_per_complex",
+          "name": "samples_per_complex",
+          "dtype": "int",
+          "description": "number of diffusion samples to generate",
+          "role": "param"
+        },
+        {
+          "id": "inference_steps",
+          "name": "inference_steps",
+          "dtype": "int",
+          "description": "number of reverse-diffusion steps",
+          "role": "param"
+        },
+        {
+          "id": "require_gpu",
+          "name": "require_gpu",
+          "dtype": "bool",
+          "description": "fail unless nvidia-smi reports a CUDA GPU",
+          "role": "param"
+        },
+        {
+          "id": "dry_run",
+          "name": "dry_run",
+          "dtype": "bool",
+          "description": "validate and write command manifest without inference",
+          "role": "param"
+        },
+        {
+          "id": "diffdock_repo",
+          "name": "diffdock_repo",
+          "dtype": "file",
+          "description": "DiffDock repository checkout directory",
+          "role": "data"
+        },
+        {
+          "id": "diffdock_python",
+          "name": "diffdock_python",
+          "dtype": "file",
+          "description": "python executable inside a working DiffDock environment",
+          "role": "data"
+        },
+        {
+          "id": "diffdock_conda_env",
+          "name": "diffdock_conda_env",
+          "dtype": "string",
+          "description": "conda environment used when diffdock_python is empty",
+          "role": "param"
+        },
+        {
+          "id": "out_dir",
+          "name": "out_dir",
+          "dtype": "string",
+          "description": "DiffDock output directory",
+          "role": "sink"
+        },
+        {
+          "id": "out_manifest",
+          "name": "out_manifest",
+          "dtype": "file",
+          "description": "pose manifest JSON destination",
+          "role": "sink"
+        },
+        {
+          "id": "out_log",
+          "name": "out_log",
+          "dtype": "string",
+          "description": "inference log destination",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "output_dir",
+          "name": "output_dir",
+          "dtype": "file",
+          "description": "DiffDock output directory"
+        },
+        {
+          "id": "manifest_json",
+          "name": "manifest_json",
+          "dtype": "file",
+          "description": "JSON manifest of ranked poses"
+        },
+        {
+          "id": "top_pose",
+          "name": "top_pose",
+          "dtype": "file",
+          "description": "highest-confidence pose SDF"
+        },
+        {
+          "id": "log_file",
+          "name": "log_file",
+          "dtype": "file",
+          "description": "captured DiffDock log"
+        },
+        {
+          "id": "n_poses",
+          "name": "n_poses",
+          "dtype": "int",
+          "description": "number of confidence-ranked poses"
+        }
+      ],
+      "params": {
+        "code": "def diffdock_predict_pose(protein_file='', ligand_description='', protein_sequence='', complex_name='complex_0', samples_per_complex=10, inference_steps=20, require_gpu=True, dry_run=False, diffdock_repo='', diffdock_python='', diffdock_conda_env='diffdock-runtime', out_dir='diffdock_output', out_manifest='diffdock_manifest.json', out_log='diffdock_run.log'):\n    \"\"\"Run DiffDock blind docking for one protein-ligand pair and return the ranked pose manifest.\"\"\"\n    import os\n    import re\n    import json\n    import shutil\n    import subprocess\n\n    if protein_file and not os.path.isfile(protein_file):\n        raise ValueError('protein_file is not an existing PDB file: ' + str(protein_file))\n    if not protein_file and not str(protein_sequence).strip():\n        raise ValueError('provide protein_file or protein_sequence')\n    ligand_description = str(ligand_description).strip()\n    if not ligand_description:\n        raise ValueError('ligand_description is required: pass a SMILES string or an RDKit-readable ligand file path')\n    if re.search(r'\\.(sdf|mol2|mol|pdbqt|pdb)$', ligand_description, re.I) and not os.path.isfile(ligand_description):\n        raise ValueError('ligand_description looks like a file path but does not exist: ' + ligand_description)\n    complex_name = re.sub(r'[^A-Za-z0-9_.-]+', '_', str(complex_name).strip() or 'complex_0')\n    samples_per_complex = int(samples_per_complex)\n    inference_steps = int(inference_steps)\n    if samples_per_complex < 1 or samples_per_complex > 200:\n        raise ValueError('samples_per_complex must be between 1 and 200')\n    if inference_steps < 1 or inference_steps > 500:\n        raise ValueError('inference_steps must be between 1 and 500')\n    if 'progress' in globals():\n        progress(10, 'validated DiffDock inputs')\n\n    work = os.environ.get('SORCERY_WORK_DIR', '.')\n    output_dir = out_dir if os.path.isabs(str(out_dir)) else os.path.join(work, out_dir)\n    manifest_path = out_manifest if os.path.isabs(str(out_manifest)) else os.path.join(work, out_manifest)\n    log_path = out_log if os.path.isabs(str(out_log)) else os.path.join(work, out_log)\n    os.makedirs(output_dir, exist_ok=True)\n    os.makedirs(os.path.dirname(manifest_path) or '.', exist_ok=True)\n    os.makedirs(os.path.dirname(log_path) or '.', exist_ok=True)\n\n    repo = str(diffdock_repo or os.environ.get('DIFFDOCK_REPO') or os.path.join(os.path.expanduser('~'), '.cache', 'biostudio', 'diffdock'))\n    config_file = os.path.join(repo, 'default_inference_args.yaml')\n    env_name = str(diffdock_conda_env or os.environ.get('DIFFDOCK_CONDA_ENV') or 'diffdock-runtime')\n    cmd_head = [diffdock_python, '-m', 'inference'] if diffdock_python else ['conda', 'run', '-n', env_name, 'python', '-m', 'inference']\n    cmd = cmd_head + ['--config', config_file, '--out_dir', output_dir, '--complex_name', complex_name,\n                      '--ligand_description', ligand_description, '--samples_per_complex', str(samples_per_complex),\n                      '--inference_steps', str(inference_steps)]\n    if protein_file:\n        cmd += ['--protein_path', protein_file]\n    else:\n        cmd += ['--protein_sequence', str(protein_sequence).strip()]\n\n    if dry_run:\n        manifest = {'status': 'dry_run', 'message': 'inputs validated and command manifest written; no DiffDock inference was executed and no runtime was required', 'command': cmd, 'repo': repo, 'complex_name': complex_name, 'poses': []}\n        with open(manifest_path, 'w') as fh:\n            json.dump(manifest, fh, indent=2)\n        with open(log_path, 'w') as fh:\n            fh.write('DRY RUN: ' + ' '.join(cmd) + '\\n')\n        return {'output_dir': output_dir, 'manifest_json': manifest_path, 'top_pose': '', 'log_file': log_path, 'n_poses': 0}\n\n    if require_gpu:\n        nvidia = shutil.which('nvidia-smi')\n        gpu_ok = False\n        if nvidia:\n            probe = subprocess.run([nvidia], capture_output=True, text=True)\n            gpu_ok = probe.returncode == 0 and bool((probe.stdout or '').strip())\n        if not gpu_ok:\n            raise RuntimeError('DiffDock GPU capability is unavailable: nvidia-smi was not found or returned no GPU. Install a CUDA-capable runtime, or set require_gpu=False only for a deliberate slow CPU smoke run.')\n\n    inference_py = os.path.join(repo, 'inference.py')\n    if not os.path.isfile(inference_py) or not os.path.isfile(config_file):\n        raise RuntimeError('DiffDock repository was not found at ' + repo + '; run the diffdock install.sh installer or set diffdock_repo/DIFFDOCK_REPO')\n    if diffdock_python:\n        if not os.path.isfile(diffdock_python) and not shutil.which(diffdock_python):\n            raise RuntimeError('diffdock_python is not executable/found: ' + str(diffdock_python))\n    elif not shutil.which('conda'):\n        raise RuntimeError('diffdock_python was not supplied and conda is not on PATH for the diffdock-runtime environment')\n\n    if 'progress' in globals():\n        progress(25, 'running DiffDock inference')\n    try:\n        proc = subprocess.run(cmd, check=True, capture_output=True, text=True, cwd=repo)\n    except subprocess.CalledProcessError as exc:\n        tail = ((exc.stderr or '') + '\\n' + (exc.stdout or ''))[-3000:]\n        with open(log_path, 'w') as fh:\n            fh.write(tail)\n        raise RuntimeError('DiffDock inference failed with exit ' + str(exc.returncode) + ': ' + tail)\n    with open(log_path, 'w') as fh:\n        fh.write((proc.stdout or '') + '\\n' + (proc.stderr or ''))\n\n    pose_dir = os.path.join(output_dir, complex_name)\n    rows = []\n    pat = re.compile(r'^rank(\\d+)_confidence([-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))\\.sdf$')\n    if os.path.isdir(pose_dir):\n        for fn in os.listdir(pose_dir):\n            m = pat.match(fn)\n            if m:\n                rows.append({'rank': int(m.group(1)), 'confidence': float(m.group(2)), 'pose_file': os.path.join(pose_dir, fn)})\n    rows.sort(key=lambda r: (-r['confidence'], r['rank']))\n    if not rows:\n        raise RuntimeError('DiffDock exited successfully but wrote no rank*_confidence*.sdf poses under ' + pose_dir + '; inspect the log file')\n    for i, row in enumerate(rows, 1):\n        row['confidence_rank'] = i\n    manifest = {'status': 'completed', 'command': cmd, 'repo': repo, 'complex_name': complex_name, 'poses': rows, 'confidence_interpretation': 'DiffDock confidence is a pose-quality model score, not affinity or a probability'}\n    with open(manifest_path, 'w') as fh:\n        json.dump(manifest, fh, indent=2)\n    if 'display' in globals():\n        display({'n_poses': len(rows), 'best_confidence': rows[0]['confidence']})\n    if 'progress' in globals():\n        progress(100, 'DiffDock inference complete')\n    return {'output_dir': output_dir, 'manifest_json': manifest_path, 'top_pose': rows[0]['pose_file'], 'log_file': log_path, 'n_poses': len(rows)}\n",
+        "function_name": "diffdock_predict_pose",
+        "complex_name": "6lu7_diclofenac",
+        "require_gpu": false,
+        "dry_run": true,
+        "diffdock_repo": "${HOME}/.cache/biostudio/diffdock",
+        "diffdock_python": "/opt/anaconda3/envs/diffdock-biostudio/bin/python",
+        "out_dir": "${WORKSPACE}/data/rdkit-docking-dataset/outputs/rdk-dk-m04"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Tier diclofenac poses by DiffDock confidence",
+      "id": "rank",
+      "ref": "custom:node_df0002",
+      "title": "DiffDock: Confidence Ranking",
+      "kind": "script",
+      "label": "DiffDock: Confidence Ranking",
+      "origin": "custom:node_df0002",
+      "language": "python",
+      "in": [
+        {
+          "id": "prediction_path",
+          "name": "prediction_path",
+          "dtype": "file",
+          "description": "DiffDock output directory or comma-separated pose SDF files",
+          "role": "data"
+        },
+        {
+          "id": "high_threshold",
+          "name": "high_threshold",
+          "dtype": "float",
+          "description": "confidence above this is high tier",
+          "role": "param"
+        },
+        {
+          "id": "low_threshold",
+          "name": "low_threshold",
+          "dtype": "float",
+          "description": "confidence at or below this is low tier",
+          "role": "param"
+        },
+        {
+          "id": "out_csv",
+          "name": "out_csv",
+          "dtype": "file",
+          "description": "ranked confidence CSV destination",
+          "role": "sink"
+        },
+        {
+          "id": "out_summary",
+          "name": "out_summary",
+          "dtype": "file",
+          "description": "summary JSON destination",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "ranked_csv",
+          "name": "ranked_csv",
+          "dtype": "file",
+          "description": "ranked pose confidence table"
+        },
+        {
+          "id": "summary_json",
+          "name": "summary_json",
+          "dtype": "file",
+          "description": "tier count and best-pose summary"
+        },
+        {
+          "id": "n_poses",
+          "name": "n_poses",
+          "dtype": "int",
+          "description": "number of parsed poses"
+        },
+        {
+          "id": "best_confidence",
+          "name": "best_confidence",
+          "dtype": "float",
+          "description": "highest DiffDock confidence score"
+        },
+        {
+          "id": "best_tier",
+          "name": "best_tier",
+          "dtype": "string",
+          "description": "high, moderate, or low"
+        }
+      ],
+      "params": {
+        "code": "def diffdock_confidence_ranking(prediction_path='', high_threshold=0.0, low_threshold=-1.5, out_csv='diffdock_confidence.csv', out_summary='diffdock_confidence_summary.json'):\n    \"\"\"Parse DiffDock rank*_confidence*.sdf outputs and rank poses into high/moderate/low confidence tiers.\"\"\"\n    import os\n    import re\n    import csv\n    import json\n    from pathlib import Path\n\n    if not prediction_path:\n        raise ValueError('prediction_path is required: pass a DiffDock output directory, one pose SDF, or comma-separated pose files')\n    high_threshold = float(high_threshold)\n    low_threshold = float(low_threshold)\n    if high_threshold <= low_threshold:\n        raise ValueError('high_threshold must be greater than low_threshold')\n    paths = []\n    for token in [x.strip() for x in str(prediction_path).split(',') if x.strip()]:\n        if os.path.isdir(token):\n            for root, _dirs, files in os.walk(token):\n                for fn in files:\n                    if re.match(r'^rank\\d+_confidence[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)\\.sdf$', fn):\n                        paths.append(os.path.join(root, fn))\n        elif os.path.isfile(token):\n            paths.append(token)\n        else:\n            raise ValueError('prediction_path component does not exist: ' + token)\n    paths = sorted(set(paths))\n    if not paths:\n        raise ValueError('no DiffDock rank*_confidence*.sdf files were found in prediction_path')\n    pat = re.compile(r'rank(\\d+)_confidence([-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))\\.sdf$')\n    rows = []\n    skipped = []\n    for path in paths:\n        m = pat.search(os.path.basename(path))\n        if not m:\n            skipped.append(path)\n            continue\n        conf = float(m.group(2))\n        tier = 'high' if conf > high_threshold else ('low' if conf <= low_threshold else 'moderate')\n        complex_name = os.path.basename(os.path.dirname(path)) or 'unknown'\n        rows.append({'pose_file': path, 'complex_name': complex_name, 'diffdock_rank': int(m.group(1)), 'confidence': conf, 'confidence_tier': tier})\n    if not rows:\n        raise ValueError('no filenames contained DiffDock confidence values; expected rankN_confidenceC.sdf')\n    rows.sort(key=lambda r: (-r['confidence'], r['diffdock_rank'], r['pose_file']))\n    for i, row in enumerate(rows, 1):\n        row['confidence_rank'] = i\n        row['interpretation'] = 'model confidence for pose triage only; not affinity or probability'\n    work = os.environ.get('SORCERY_WORK_DIR', '.')\n    csv_path = out_csv if os.path.isabs(str(out_csv)) else os.path.join(work, out_csv)\n    summary_path = out_summary if os.path.isabs(str(out_summary)) else os.path.join(work, out_summary)\n    os.makedirs(os.path.dirname(csv_path) or '.', exist_ok=True)\n    os.makedirs(os.path.dirname(summary_path) or '.', exist_ok=True)\n    fields = ['confidence_rank', 'pose_file', 'complex_name', 'diffdock_rank', 'confidence', 'confidence_tier', 'interpretation']\n    with open(csv_path, 'w', newline='') as fh:\n        writer = csv.DictWriter(fh, fieldnames=fields)\n        writer.writeheader()\n        writer.writerows(rows)\n    counts = {'high': 0, 'moderate': 0, 'low': 0}\n    for row in rows:\n        counts[row['confidence_tier']] += 1\n    summary = {'n_poses': len(rows), 'best_pose': rows[0]['pose_file'], 'best_confidence': rows[0]['confidence'], 'best_tier': rows[0]['confidence_tier'], 'tier_counts': counts, 'skipped_files_without_confidence': skipped, 'thresholds': {'high_gt': high_threshold, 'low_lte': low_threshold}, 'warning': 'DiffDock confidence is not a probability, binding affinity, or proof of binding'}\n    with open(summary_path, 'w') as fh:\n        json.dump(summary, fh, indent=2)\n    if 'display' in globals():\n        display({'n_poses': len(rows), 'best_confidence': rows[0]['confidence'], 'best_tier': rows[0]['confidence_tier']})\n    return {'ranked_csv': csv_path, 'summary_json': summary_path, 'n_poses': len(rows), 'best_confidence': float(rows[0]['confidence']), 'best_tier': rows[0]['confidence_tier']}\n",
+        "function_name": "diffdock_confidence_ranking",
+        "out_csv": "${WORKSPACE}/data/rdkit-docking-dataset/outputs/rdk-dk-m04/ranked.csv",
+        "out_summary": "${WORKSPACE}/data/rdkit-docking-dataset/outputs/rdk-dk-m04/rank_summary.json"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 900,
+        "y": 0
+      }
+    },
+    {
+      "desc": "PoseBusters geometry checks on the top diclofenac pose",
+      "id": "pb",
+      "ref": "custom:node_df0003",
+      "title": "PoseBusters: Validate Pose Geometry",
+      "kind": "script",
+      "label": "PoseBusters: Validate Pose Geometry",
+      "origin": "custom:node_df0003",
+      "language": "python",
+      "in": [
+        {
+          "id": "pose_file",
+          "name": "pose_file",
+          "dtype": "file",
+          "description": "predicted pose SDF/MOL file",
+          "role": "data"
+        },
+        {
+          "id": "receptor_file",
+          "name": "receptor_file",
+          "dtype": "file",
+          "description": "optional conditioning receptor PDB for dock/redock modes",
+          "role": "data"
+        },
+        {
+          "id": "reference_ligand_file",
+          "name": "reference_ligand_file",
+          "dtype": "file",
+          "description": "optional crystal/reference ligand for redock/regen modes",
+          "role": "data"
+        },
+        {
+          "id": "mode",
+          "name": "mode",
+          "dtype": "string",
+          "description": "PoseBusters mode: mol, dock, redock, regen, gen, or fast variants",
+          "role": "param"
+        },
+        {
+          "id": "full_report",
+          "name": "full_report",
+          "dtype": "bool",
+          "description": "include detailed numeric columns as well as boolean checks",
+          "role": "param"
+        },
+        {
+          "id": "max_workers",
+          "name": "max_workers",
+          "dtype": "int",
+          "description": "parallel workers; zero means single-threaded",
+          "role": "param"
+        },
+        {
+          "id": "out_csv",
+          "name": "out_csv",
+          "dtype": "file",
+          "description": "PoseBusters report CSV destination",
+          "role": "sink"
+        },
+        {
+          "id": "out_summary",
+          "name": "out_summary",
+          "dtype": "file",
+          "description": "pass-rate summary JSON destination",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "report_csv",
+          "name": "report_csv",
+          "dtype": "file",
+          "description": "per-pose PoseBusters report"
+        },
+        {
+          "id": "summary_json",
+          "name": "summary_json",
+          "dtype": "file",
+          "description": "boolean check and pass-rate summary"
+        },
+        {
+          "id": "n_poses",
+          "name": "n_poses",
+          "dtype": "int",
+          "description": "number of poses checked"
+        },
+        {
+          "id": "pass_rate",
+          "name": "pass_rate",
+          "dtype": "float",
+          "description": "fraction of boolean checks passed"
+        },
+        {
+          "id": "all_passed",
+          "name": "all_passed",
+          "dtype": "bool",
+          "description": "whether every boolean check passed"
+        }
+      ],
+      "params": {
+        "code": "def posebusters_validate_pose(pose_file='', receptor_file='', reference_ligand_file='', mode='mol', full_report=False, max_workers=0, out_csv='posebusters_report.csv', out_summary='posebusters_summary.json'):\n    \"\"\"Validate ligand pose chemistry, geometry, strain, and optional protein contacts with the PoseBusters Python API.\"\"\"\n    import os\n    import json\n    import pandas as pd\n    import numpy as np\n\n    if not pose_file or not os.path.isfile(pose_file):\n        raise ValueError('pose_file is required and must be an existing SDF/MOL file: ' + str(pose_file))\n    mode = str(mode).strip().lower()\n    allowed = ('mol', 'mol_fast', 'dock', 'dock_fast', 'redock', 'redock_fast', 'regen', 'regen_fast', 'gen', 'gen_fast')\n    if mode not in allowed:\n        raise ValueError('mode must be one of: ' + ', '.join(allowed))\n    receptor_file = str(receptor_file or '')\n    reference_ligand_file = str(reference_ligand_file or '')\n    if receptor_file and not os.path.isfile(receptor_file):\n        raise ValueError('receptor_file is not an existing file: ' + receptor_file)\n    if reference_ligand_file and not os.path.isfile(reference_ligand_file):\n        raise ValueError('reference_ligand_file is not an existing file: ' + reference_ligand_file)\n    if mode.startswith('dock') and not receptor_file:\n        raise ValueError('dock modes require receptor_file (the conditioning protein PDB)')\n    if mode.startswith('redock') and (not receptor_file or not reference_ligand_file):\n        raise ValueError('redock modes require both receptor_file and reference_ligand_file')\n    if mode.startswith('regen') and not reference_ligand_file:\n        raise ValueError('regen modes require reference_ligand_file')\n    max_workers = int(max_workers)\n    if max_workers < 0:\n        raise ValueError('max_workers must be zero or positive')\n    try:\n        from posebusters import PoseBusters\n    except ImportError as exc:\n        raise ImportError('posebusters is not installed; run the diffdock install.sh environment installer') from exc\n    if 'progress' in globals():\n        progress(20, 'running PoseBusters checks')\n    buster = PoseBusters(mode, top_n=None, max_workers=max_workers, chunk_size=100)\n    result_df = buster.bust(pose_file, mol_true=reference_ligand_file or None, mol_cond=receptor_file or None, full_report=bool(full_report))\n    if result_df is None or len(result_df) == 0:\n        raise RuntimeError('PoseBusters completed but returned no pose rows')\n    work = os.environ.get('SORCERY_WORK_DIR', '.')\n    csv_path = out_csv if os.path.isabs(str(out_csv)) else os.path.join(work, out_csv)\n    summary_path = out_summary if os.path.isabs(str(out_summary)) else os.path.join(work, out_summary)\n    os.makedirs(os.path.dirname(csv_path) or '.', exist_ok=True)\n    os.makedirs(os.path.dirname(summary_path) or '.', exist_ok=True)\n    out_df = result_df.reset_index()\n    out_df.to_csv(csv_path, index=False)\n    total_bool = 0\n    passed_bool = 0\n    bool_columns = []\n    value_df = result_df.copy()\n    for col in value_df.columns:\n        vals = list(value_df[col].dropna().unique())\n        if vals and all(isinstance(v, (bool, np.bool_)) for v in vals):\n            bool_columns.append(str(col))\n            for v in value_df[col].dropna().tolist():\n                total_bool += 1\n                passed_bool += int(bool(v))\n    pass_rate = float(passed_bool / total_bool) if total_bool else 0.0\n    all_passed = bool(total_bool and passed_bool == total_bool)\n    summary = {'mode': mode, 'n_poses': int(len(result_df)), 'boolean_columns': bool_columns, 'n_boolean_checks': int(total_bool), 'n_passed_checks': int(passed_bool), 'n_failed_checks': int(total_bool - passed_bool), 'pass_rate': pass_rate, 'all_passed': all_passed, 'warning': 'PoseBusters validates physical plausibility; a passing pose is still not evidence of affinity'}\n    with open(summary_path, 'w') as fh:\n        json.dump(summary, fh, indent=2)\n    if 'display' in globals():\n        display({'n_poses': int(len(result_df)), 'pass_rate': pass_rate, 'all_passed': all_passed})\n    if 'progress' in globals():\n        progress(100, 'PoseBusters validation complete')\n    return {'report_csv': csv_path, 'summary_json': summary_path, 'n_poses': int(len(result_df)), 'pass_rate': pass_rate, 'all_passed': all_passed}\n",
+        "function_name": "posebusters_validate_pose",
+        "mode": "dock",
+        "full_report": true,
+        "out_csv": "${WORKSPACE}/data/rdkit-docking-dataset/outputs/rdk-dk-m04/posebusters_report.csv",
+        "out_summary": "${WORKSPACE}/data/rdkit-docking-dataset/outputs/rdk-dk-m04/posebusters_summary.json"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 900,
+        "y": 242
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "in_lig.value",
+      "to": "desc.smiles"
+    },
+    {
+      "from": "in_lig.value",
+      "to": "conv.molecule"
+    },
+    {
+      "from": "conv.smiles",
+      "to": "predict.ligand_description"
+    },
+    {
+      "from": "in_rec.value",
+      "to": "predict.protein_file"
+    },
+    {
+      "from": "predict.output_dir",
+      "to": "rank.prediction_path"
+    },
+    {
+      "from": "predict.top_pose",
+      "to": "pb.pose_file"
+    },
+    {
+      "from": "in_rec.value",
+      "to": "pb.receptor_file"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "folders": [
+    {
+      "path": "/opt/seed/rdkit",
+      "name": "rdkit",
+      "copy": true
+    },
+    {
+      "path": "/opt/seed/docking",
+      "name": "docking",
+      "copy": true
+    },
+    {
+      "path": "/opt/seed/rdkit-docking",
+      "name": "rdkit-docking",
+      "copy": true
+    },
+    {
+      "path": "/opt/seed/smina",
+      "name": "smina",
+      "copy": true
+    },
+    {
+      "path": "/opt/seed/diffdock",
+      "name": "diffdock",
+      "copy": true
+    },
+    {
+      "path": "/opt/seed/qsar",
+      "name": "qsar",
+      "copy": true
+    },
+    {
+      "path": "/opt/seed/de-novo-design",
+      "name": "de-novo-design",
+      "copy": true
+    },
+    {
+      "path": "/opt/seed/cross-drug-discovery",
+      "name": "cross-drug-discovery",
+      "copy": true
+    },
+    {
+      "path": "/opt/seed/pipeline-drug-campaign",
+      "name": "pipeline-drug-campaign",
+      "copy": true
+    }
+  ]
+}

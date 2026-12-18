@@ -1,0 +1,284 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a248a85702b58b3a",
+  "name": "db-s05-unichem-crossref",
+  "meta": {
+    "created": "2026-12-06T00:02:01.602Z",
+    "modified": "2026-12-06T00:02:01.602Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "id": "compound_in",
+      "ref": "sys:data:string",
+      "title": "compound_identifier",
+      "desc": "Compound identifier for UniChem lookup (aspirin PubChem CID)",
+      "params": {
+        "value": "KTUFNOKKBVMGRW-UHFFFAOYSA-N",
+        "desc": "Imatinib InChIKey (from the ChEMBL record fetched in db-s04) for UniChem lookup"
+      },
+      "kind": "tool",
+      "label": "compound_identifier",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "search",
+      "ref": "custom:node_6e5a32f4",
+      "title": "UniChem \u2014 Search Compound",
+      "desc": "Search UniChem for the compound by PubChem CID",
+      "params": {
+        "code": "def unichem_search_compound(compound='', id_type='inchikey', search_components=False):\n    import json as _json\n    from app.routes.ai_chat_agent.bio_fetchers import execute_database_operation\n\n    kwargs = {}\n    kwargs[\"compound\"] = compound\n    kwargs[\"id_type\"] = id_type\n    kwargs[\"search_components\"] = search_components if isinstance(search_components, bool) else str(search_components).strip().lower() in (\"1\", \"true\", \"yes\", \"on\")\n\n    res = execute_database_operation(\"unichem\", \"search_compound\", **kwargs)\n    result = {\n        \"success\": bool(res.get(\"success\")) if isinstance(res, dict) else False,\n        \"result\": res.get(\"result\", res) if isinstance(res, dict) else res,\n        \"error\": res.get(\"error\", \"\") if isinstance(res, dict) else \"unexpected result\",\n    }\n    print(_json.dumps(result, indent=2, default=str))\n    return result\n\n_kw = {k: globals()[k] for k in ('compound', 'id_type', 'search_components') if k in globals()}\n_res = unichem_search_compound(**_kw)\nglobals().update(_res if isinstance(_res, dict) else {'result': _res})\n",
+        "function_name": "unichem_search_compound",
+        "id_type": "inchikey",
+        "search_components": false
+      },
+      "kind": "script",
+      "label": "UniChem \u2014 Search Compound",
+      "origin": "custom:node_6e5a32f4",
+      "language": "python",
+      "in": [
+        {
+          "id": "compound",
+          "name": "compound",
+          "dtype": "string",
+          "description": "Compound identifier (InChIKey, InChI, UCI, or sourceID)",
+          "role": "param"
+        },
+        {
+          "id": "id_type",
+          "name": "id_type",
+          "dtype": "string",
+          "description": "Type of identifier (uci, inchi, inchikey, sourceID)",
+          "role": "param"
+        },
+        {
+          "id": "search_components",
+          "name": "search_components",
+          "dtype": "bool",
+          "description": "Whether to search component molecules too",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "bool",
+          "description": "Whether the query succeeded"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "Raw result payload from UniChem.search_compound"
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "string",
+          "description": "Error message if the query failed"
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "id": "pick_key",
+      "kind": "script",
+      "ref": "sys:script:python",
+      "label": "Pick UniChem Key",
+      "params": {
+        "code": "def pick_unichem_key(result=None, success=None):\n    import json\n    # UniChem v1 payload: {\"compounds\": [{\"uci\": int, \"standardInchiKey\": str, \"sources\": [...], \"inchi\": str}]}\n    comps = (result or {}).get(\"compounds\") or []\n    if not comps:\n        raise ValueError(f\"no compounds in UniChem result: {json.dumps(result, default=str)[:200]}\")\n    c0 = comps[0]\n    key = c0.get(\"uci\")\n    if key is None:\n        raise ValueError(f\"no uci in compound record: {json.dumps(c0, default=str)[:200]}\")\n    out = {\"key\": str(key), \"inchikey\": c0.get(\"standardInchiKey\"), \"n_sources\": len(c0.get(\"sources\") or []), \"success\": bool(success)}\n    print(json.dumps(out, indent=2))\n    return out",
+        "function_name": "pick_unichem_key"
+      },
+      "tags": [],
+      "tunables": [],
+      "env": {},
+      "in": [
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "",
+          "role": "data"
+        },
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "any",
+          "description": "",
+          "role": "data"
+        }
+      ],
+      "out": [
+        {
+          "id": "key",
+          "name": "key",
+          "dtype": "string",
+          "description": ""
+        },
+        {
+          "id": "inchikey",
+          "name": "inchikey",
+          "dtype": "string",
+          "description": ""
+        },
+        {
+          "id": "n_sources",
+          "name": "n_sources",
+          "dtype": "int",
+          "description": ""
+        },
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "out",
+          "name": "out",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "description": "Adapter: extract the compound's UniChem key / identifier from the search result payload",
+      "title": "Pick UniChem Key",
+      "language": "python",
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 0
+      }
+    },
+    {
+      "id": "xref_table",
+      "kind": "script",
+      "ref": "sys:script:python",
+      "label": "UniChem: Extract Cross-References",
+      "params": {
+        "code": "def extract_xrefs(result=None, success=None):\n    import json\n    comps = (result or {}).get(\"compounds\") or []\n    if not comps:\n        raise ValueError(f\"no compounds in UniChem result: {json.dumps(result, default=str)[:200]}\")\n    c0 = comps[0]\n    rows = []\n    for s in (c0.get(\"sources\") or []):\n        rows.append({\n            \"source_id\": s.get(\"id\"),\n            \"source_name\": s.get(\"longName\") or s.get(\"shortName\"),\n            \"compound_id\": s.get(\"compoundId\"),\n            \"url\": s.get(\"url\"),\n        })\n    out = {\n        \"uci\": c0.get(\"uci\"),\n        \"inchikey\": c0.get(\"standardInchiKey\"),\n        \"n_crossrefs\": len(rows),\n        \"rows\": rows,\n        \"success\": bool(success),\n    }\n    print(json.dumps({\"uci\": out[\"uci\"], \"n_crossrefs\": len(rows), \"sample\": rows[:5]}, indent=2))\n    return out",
+        "function_name": "extract_xrefs"
+      },
+      "tags": [],
+      "tunables": [],
+      "env": {},
+      "in": [
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "",
+          "role": "data"
+        },
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "any",
+          "description": "",
+          "role": "data"
+        }
+      ],
+      "out": [
+        {
+          "id": "uci",
+          "name": "uci",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "inchikey",
+          "name": "inchikey",
+          "dtype": "string",
+          "description": ""
+        },
+        {
+          "id": "n_crossrefs",
+          "name": "n_crossrefs",
+          "dtype": "int",
+          "description": ""
+        },
+        {
+          "id": "rows",
+          "name": "rows",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "out",
+          "name": "out",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "description": "Adapter: the UniChem search payload already carries all cross-reference sources (the /connectivity endpoint 500s server-side), so extract the source table directly",
+      "title": "UniChem: Extract Cross-References",
+      "language": "python",
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 306
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "compound_in.value",
+      "to": "search.compound"
+    },
+    {
+      "from": "search.result",
+      "to": "pick_key.result"
+    },
+    {
+      "from": "search.success",
+      "to": "pick_key.success"
+    },
+    {
+      "from": "search.result",
+      "to": "xref_table.result"
+    },
+    {
+      "from": "search.success",
+      "to": "xref_table.success"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

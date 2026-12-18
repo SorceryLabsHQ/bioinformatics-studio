@@ -1,0 +1,545 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a244036721ca6d76",
+  "name": "rdk-dk-m03-pose-descriptors",
+  "meta": {
+    "created": "2026-12-05T02:23:23.425Z",
+    "modified": "2026-12-05T02:23:23.425Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Prepare caffeine ligand to PDBQT",
+      "id": "preplig",
+      "ref": "custom:node_0492f960",
+      "kind": "script",
+      "title": "Docking: Prepare Ligand",
+      "label": "Docking: Prepare Ligand",
+      "origin": "custom:node_0492f960",
+      "language": "bash",
+      "in": [
+        {
+          "id": "CONDA_ENV",
+          "name": "CONDA_ENV",
+          "dtype": "any",
+          "description": "docking-biostudio \u2014 conda environment name",
+          "role": "data"
+        },
+        {
+          "id": "INPUT_FILE",
+          "name": "INPUT_FILE",
+          "dtype": "file",
+          "description": "out/rdkit/ligand.sdf \u2014 3D ligand file (sdf/mol/mol2, or pdbqt to pass through)",
+          "role": "data"
+        },
+        {
+          "id": "OUTPUT_PDBQT",
+          "name": "OUTPUT_PDBQT",
+          "dtype": "any",
+          "description": "out/docking/ligand.pdbqt \u2014 output PDBQT path",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "ligand_pdbqt",
+          "name": "ligand_pdbqt",
+          "dtype": "any",
+          "description": "out/docking/ligand.pdbqt \u2014 prepared ligand, feed to Vina Docking"
+        }
+      ],
+      "params": {
+        "code": "#!/bin/bash\nset -euo pipefail\n\n# Input variables (will become input handles)\nCONDA_ENV=\"${CONDA_ENV:-docking-biostudio}\"\nINPUT_FILE=\"\"\nOUTPUT_PDBQT=\"out/docking/ligand.pdbqt\"\n\n# Activate conda environment\nif command -v conda &>/dev/null; then\n    set +u\n    eval \"$(conda shell.bash hook)\"\n    conda activate \"$CONDA_ENV\"\n    set -u\n    echo \"Activated conda env: $CONDA_ENV\"\nelse\n    echo \"Conda not found - running in current environment\"\nfi\n\nif [ ! -f \"$INPUT_FILE\" ]; then\n    echo \"ERROR: ligand file not found: $INPUT_FILE\" >&2\n    exit 1\nfi\nmkdir -p \"$(dirname \"$OUTPUT_PDBQT\")\"\n\next=\"${INPUT_FILE##*.}\"\nif [ \"$ext\" = \"pdbqt\" ]; then\n    cp \"$INPUT_FILE\" \"$OUTPUT_PDBQT\"\n    echo \"Input already PDBQT - copied to $OUTPUT_PDBQT\"\nelse\n    mk_prepare_ligand.py -i \"$INPUT_FILE\" -o \"$OUTPUT_PDBQT\"\nfi\n\nif [ ! -s \"$OUTPUT_PDBQT\" ]; then\n    echo \"ERROR: ligand PDBQT was not produced\" >&2\n    exit 1\nfi\necho \"__BASH_OUTPUT__ ligand_pdbqt=$(realpath \"$OUTPUT_PDBQT\")\"\n",
+        "function_name": "docking_prepare_ligand",
+        "CONDA_ENV": "docking-biostudio",
+        "OUTPUT_PDBQT": "${WORKSPACE}/data/rdkit-docking-dataset/results/medium/rdk-dk-m03-pose-descriptors/caffeine.pdbqt"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Vina-dock caffeine into Mpro",
+      "id": "dock",
+      "ref": "custom:node_9de4eb2e",
+      "kind": "script",
+      "title": "Vina: Dock Ligand",
+      "label": "Vina: Dock Ligand",
+      "origin": "custom:node_9de4eb2e",
+      "language": "bash",
+      "in": [
+        {
+          "id": "CONDA_ENV",
+          "name": "CONDA_ENV",
+          "dtype": "any",
+          "description": "docking-biostudio \u2014 conda environment name",
+          "role": "data"
+        },
+        {
+          "id": "RECEPTOR_PDBQT",
+          "name": "RECEPTOR_PDBQT",
+          "dtype": "file",
+          "description": "out/docking/receptor.pdbqt \u2014 prepared rigid receptor",
+          "role": "data"
+        },
+        {
+          "id": "LIGAND_PDBQT",
+          "name": "LIGAND_PDBQT",
+          "dtype": "file",
+          "description": "out/docking/ligand.pdbqt \u2014 prepared ligand",
+          "role": "data"
+        },
+        {
+          "id": "BOX_CONFIG",
+          "name": "BOX_CONFIG",
+          "dtype": "dict",
+          "description": "out/docking/box.txt \u2014 box config (center_x/size_x lines); overrides CENTER/SIZE",
+          "role": "data"
+        },
+        {
+          "id": "CENTER",
+          "name": "CENTER",
+          "dtype": "any",
+          "description": "[15.1, 54.0, 17.1] \u2014 box centre (used only when BOX_CONFIG is empty)",
+          "role": "data"
+        },
+        {
+          "id": "BOX_SIZE",
+          "name": "BOX_SIZE",
+          "dtype": "int",
+          "description": "[22, 22, 22] \u2014 box size in \u00c5 (used only when BOX_CONFIG is empty)",
+          "role": "param"
+        },
+        {
+          "id": "SCORING_FUNCTION",
+          "name": "SCORING_FUNCTION",
+          "dtype": "any",
+          "description": "vina \u2014 vina | vinardo (vinardo often ranks better)",
+          "role": "data"
+        },
+        {
+          "id": "EXHAUSTIVENESS",
+          "name": "EXHAUSTIVENESS",
+          "dtype": "int",
+          "description": "8 \u2014 search thoroughness; 8 fast / 32+ publication-grade",
+          "role": "param"
+        },
+        {
+          "id": "N_POSES",
+          "name": "N_POSES",
+          "dtype": "int",
+          "description": "9 \u2014 maximum poses to report",
+          "role": "param"
+        },
+        {
+          "id": "ENERGY_RANGE",
+          "name": "ENERGY_RANGE",
+          "dtype": "float",
+          "description": "3.0 \u2014 max energy spread (kcal/mol) between best and worst reported pose",
+          "role": "param"
+        },
+        {
+          "id": "SEED",
+          "name": "SEED",
+          "dtype": "int",
+          "description": "0 \u2014 random seed (0 = auto/random; set a number for reproducible runs)",
+          "role": "param"
+        },
+        {
+          "id": "CPU",
+          "name": "CPU",
+          "dtype": "int",
+          "description": "0 \u2014 CPU cores (0 = use all available)",
+          "role": "param"
+        },
+        {
+          "id": "OUT_PDBQT",
+          "name": "OUT_PDBQT",
+          "dtype": "any",
+          "description": "out/docking/docked.pdbqt \u2014 docked poses output file",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "out_pdbqt",
+          "name": "out_pdbqt",
+          "dtype": "any",
+          "description": "out/docking/docked.pdbqt \u2014 docked poses (feed to Parse Vina Results / Poses to SDF)"
+        },
+        {
+          "id": "results",
+          "name": "results",
+          "dtype": "any",
+          "description": "[{\"pose\": 1, \"affinity\": -13.27, \"rmsd_lb\": 0.0, \"rmsd_ub\": 0.0}] \u2014 JSON pose table"
+        },
+        {
+          "id": "best_affinity",
+          "name": "best_affinity",
+          "dtype": "any",
+          "description": "-13.27 \u2014 best affinity in kcal/mol (more negative = stronger predicted binding)"
+        },
+        {
+          "id": "num_poses",
+          "name": "num_poses",
+          "dtype": "int",
+          "description": "9 \u2014 poses reported"
+        },
+        {
+          "id": "log_file",
+          "name": "log_file",
+          "dtype": "file",
+          "description": "out/docking/docked.log \u2014 full Vina log"
+        }
+      ],
+      "params": {
+        "code": "#!/bin/bash\nset -euo pipefail\n\n# Input variables (will become input handles)\nCONDA_ENV=\"${CONDA_ENV:-docking-biostudio}\"\nRECEPTOR_PDBQT=\"\"\nLIGAND_PDBQT=\"\"\nBOX_CONFIG=\"\"\nCENTER=\"\"\nBOX_SIZE=\"\"\nSCORING_FUNCTION=\"vina\"\nEXHAUSTIVENESS=8\nN_POSES=9\nENERGY_RANGE=3.0\nSEED=0\nCPU=0\nOUT_PDBQT=\"out/docking/docked.pdbqt\"\n\n# Activate conda environment\nif command -v conda &>/dev/null; then\n    set +u\n    eval \"$(conda shell.bash hook)\"\n    conda activate \"$CONDA_ENV\"\n    set -u\n    echo \"Activated conda env: $CONDA_ENV\"\nelse\n    echo \"Conda not found - running in current environment\"\nfi\n\nfor f in \"$RECEPTOR_PDBQT\" \"$LIGAND_PDBQT\"; do\n    if [ ! -f \"$f\" ]; then\n        echo \"ERROR: file not found: $f\" >&2\n        exit 1\n    fi\ndone\n\n# Resolve box: config file takes precedence, else explicit center/size lists\nCX=\"\"; CY=\"\"; CZ=\"\"; SX=\"\"; SY=\"\"; SZ=\"\"\nif [ -n \"$BOX_CONFIG\" ] && [ -f \"$BOX_CONFIG\" ]; then\n    CX=$(awk -F= '/center_x/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    CY=$(awk -F= '/center_y/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    CZ=$(awk -F= '/center_z/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    SX=$(awk -F= '/size_x/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    SY=$(awk -F= '/size_y/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    SZ=$(awk -F= '/size_z/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\nelif [ -n \"$CENTER\" ] && [ -n \"$BOX_SIZE\" ]; then\n    CSTR=$(echo \"$CENTER\" | tr -d '[]() ')\n    SSTR=$(echo \"$BOX_SIZE\" | tr -d '[]() ')\n    CX=$(echo \"$CSTR\" | cut -d, -f1); CY=$(echo \"$CSTR\" | cut -d, -f2); CZ=$(echo \"$CSTR\" | cut -d, -f3)\n    SX=$(echo \"$SSTR\" | cut -d, -f1); SY=$(echo \"$SSTR\" | cut -d, -f2); SZ=$(echo \"$SSTR\" | cut -d, -f3)\nfi\nif [ -z \"${CX:-}\" ] || [ -z \"${SX:-}\" ]; then\n    echo \"ERROR: no search box - provide BOX_CONFIG (box file) or CENTER + SIZE\" >&2\n    exit 1\nfi\necho \"Box: center=($CX,$CY,$CZ) size=($SX,$SY,$SZ)\"\n\nmkdir -p \"$(dirname \"$OUT_PDBQT\")\"\nLOG=\"${OUT_PDBQT%.pdbqt}.log\"\n\nVINAARGS=(--receptor \"$RECEPTOR_PDBQT\" --ligand \"$LIGAND_PDBQT\"\n          --center_x \"$CX\" --center_y \"$CY\" --center_z \"$CZ\"\n          --size_x \"$SX\" --size_y \"$SY\" --size_z \"$SZ\"\n          --scoring \"$SCORING_FUNCTION\" --exhaustiveness \"$EXHAUSTIVENESS\"\n          --num_modes \"$N_POSES\" --energy_range \"$ENERGY_RANGE\" --out \"$OUT_PDBQT\")\nif [ \"$CPU\" -gt 0 ] 2>/dev/null; then VINAARGS+=(--cpu \"$CPU\"); fi\nif [ \"$SEED\" -ne 0 ] 2>/dev/null; then VINAARGS+=(--seed \"$SEED\"); fi\n\necho \"Running: vina ${VINAARGS[*]}\"\nvina \"${VINAARGS[@]}\" | tee \"$LOG\"\n\nif [ ! -s \"$OUT_PDBQT\" ]; then\n    echo \"ERROR: Vina produced no poses\" >&2\n    exit 1\nfi\n\n# Parse the affinity table -> compact JSON\nRESULTS=\"[\"; BEST=\"\"; COUNT=0\nwhile read -r p a lb ub; do\n    [ -n \"${p:-}\" ] || continue\n    if [ \"$COUNT\" -gt 0 ]; then RESULTS+=\",\"; fi\n    RESULTS+=\"{\\\"pose\\\":$p,\\\"affinity\\\":$a,\\\"rmsd_lb\\\":$lb,\\\"rmsd_ub\\\":$ub}\"\n    if [ -z \"$BEST\" ]; then BEST=\"$a\"; fi\n    COUNT=$((COUNT + 1))\ndone < <(awk '/^[[:space:]]*[0-9]+[[:space:]]+-?[0-9]+(\\.[0-9]+)?[[:space:]]+[0-9]+(\\.[0-9]+)?[[:space:]]+[0-9]+(\\.[0-9]+)?[[:space:]]*$/{print $1,$2,$3,$4}' \"$LOG\")\nRESULTS+=\"]\"\n\necho \"\"\necho \"Best affinity: $BEST kcal/mol  ($COUNT poses)\"\necho \"__BASH_OUTPUT__ out_pdbqt=$(realpath \"$OUT_PDBQT\")\"\necho \"__BASH_OUTPUT__ results=$RESULTS\"\necho \"__BASH_OUTPUT__ best_affinity=$BEST\"\necho \"__BASH_OUTPUT__ num_poses=$COUNT\"\necho \"__BASH_OUTPUT__ log_file=$(realpath \"$LOG\")\"\n",
+        "function_name": "vina_dock_ligand",
+        "CONDA_ENV": "docking-biostudio",
+        "BOX_SIZE": 18,
+        "EXHAUSTIVENESS": 8,
+        "N_POSES": 9,
+        "CPU": 4,
+        "SEED": 42,
+        "OUT_PDBQT": "${WORKSPACE}/data/rdkit-docking-dataset/results/medium/rdk-dk-m03-pose-descriptors/caffeine_docked.pdbqt"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Convert caffeine poses to SDF",
+      "id": "poses",
+      "ref": "custom:node_fcb57616",
+      "kind": "script",
+      "title": "Docking: Poses to SDF + NGL Scene",
+      "label": "Docking: Poses to SDF + NGL Scene",
+      "origin": "custom:node_fcb57616",
+      "language": "bash",
+      "in": [
+        {
+          "id": "CONDA_ENV",
+          "name": "CONDA_ENV",
+          "dtype": "any",
+          "description": "docking-biostudio \u2014 conda environment name",
+          "role": "data"
+        },
+        {
+          "id": "POSES_PDBQT",
+          "name": "POSES_PDBQT",
+          "dtype": "file",
+          "description": "out/docking/docked.pdbqt \u2014 Vina output poses",
+          "role": "data"
+        },
+        {
+          "id": "OUTPUT_SDF",
+          "name": "OUTPUT_SDF",
+          "dtype": "file",
+          "description": "out/docking/poses.sdf \u2014 multi-pose SDF output",
+          "role": "sink"
+        },
+        {
+          "id": "RECEPTOR_PDB",
+          "name": "RECEPTOR_PDB",
+          "dtype": "file",
+          "description": "data/receptors/1iep.pdb \u2014 optional receptor to include in the NGL scene",
+          "role": "data"
+        },
+        {
+          "id": "BOX_PDB",
+          "name": "BOX_PDB",
+          "dtype": "file",
+          "description": "out/docking/box.pdb \u2014 optional box wireframe to include in the NGL scene",
+          "role": "data"
+        }
+      ],
+      "out": [
+        {
+          "id": "output_sdf",
+          "name": "output_sdf",
+          "dtype": "any",
+          "description": "out/docking/poses.sdf \u2014 docked poses (feed RDKit analysis nodes)"
+        },
+        {
+          "id": "num_written",
+          "name": "num_written",
+          "dtype": "int",
+          "description": "6 \u2014 poses converted (can be < num_poses if obabel drops unsanitizable models)"
+        },
+        {
+          "id": "ngl_structures",
+          "name": "ngl_structures",
+          "dtype": "any",
+          "description": "[{receptor cartoon}, {box line}, {poses ball+stick}] \u2014 JSON spec list; connect to NGL Viewer 'structures' input"
+        }
+      ],
+      "params": {
+        "code": "#!/bin/bash\nset -euo pipefail\n\n# Input variables (will become input handles)\nCONDA_ENV=\"${CONDA_ENV:-docking-biostudio}\"\nPOSES_PDBQT=\"\"\nOUTPUT_SDF=\"out/docking/poses.sdf\"\nRECEPTOR_PDB=\"\"\nBOX_PDB=\"\"\n\n# Activate conda environment\nif command -v conda &>/dev/null; then\n    set +u\n    eval \"$(conda shell.bash hook)\"\n    conda activate \"$CONDA_ENV\"\n    set -u\n    echo \"Activated conda env: $CONDA_ENV\"\nelse\n    echo \"Conda not found - running in current environment\"\nfi\n\nif [ ! -f \"$POSES_PDBQT\" ]; then\n    echo \"ERROR: poses file not found: $POSES_PDBQT\" >&2\n    exit 1\nfi\nmkdir -p \"$(dirname \"$OUTPUT_SDF\")\"\n\n# obabel may drop poses it cannot sanitize - that is expected, not fatal\nobabel -ipdbqt \"$POSES_PDBQT\" -osdf -O \"$OUTPUT_SDF\" 2>/dev/null || true\n\nif [ ! -s \"$OUTPUT_SDF\" ]; then\n    echo \"ERROR: no poses could be converted to SDF\" >&2\n    exit 1\nfi\nNWRITTEN=$(grep -c '^\\$\\$\\$\\$' \"$OUTPUT_SDF\" || true)\necho \"Wrote $NWRITTEN pose(s) to $OUTPUT_SDF\"\n\n# Build an NGL-ready structure list: receptor + box + poses, one wire to NGL Viewer\nNGL=\"[\"; FIRST=1\nif [ -n \"$RECEPTOR_PDB\" ] && [ -f \"$RECEPTOR_PDB\" ]; then\n    NGL+=\"{\\\"file_path\\\":\\\"$(realpath \"$RECEPTOR_PDB\")\\\",\\\"file_type\\\":\\\"pdb\\\",\\\"representation\\\":\\\"cartoon\\\",\\\"name\\\":\\\"receptor\\\"}\"\n    FIRST=0\nfi\nif [ -n \"$BOX_PDB\" ] && [ -f \"$BOX_PDB\" ]; then\n    [ \"$FIRST\" -eq 0 ] && NGL+=\",\"\n    NGL+=\"{\\\"file_path\\\":\\\"$(realpath \"$BOX_PDB\")\\\",\\\"file_type\\\":\\\"pdb\\\",\\\"representation\\\":\\\"line\\\",\\\"name\\\":\\\"docking box\\\",\\\"options\\\":{\\\"colorScheme\\\":\\\"uniform\\\",\\\"colorValue\\\":\\\"yellow\\\"}}\"\n    FIRST=0\nfi\n[ \"$FIRST\" -eq 0 ] && NGL+=\",\"\nNGL+=\"{\\\"file_path\\\":\\\"$(realpath \"$OUTPUT_SDF\")\\\",\\\"file_type\\\":\\\"sdf\\\",\\\"representation\\\":\\\"ball+stick\\\",\\\"name\\\":\\\"docked poses\\\"}\"\nNGL+=\"]\"\n\necho \"__BASH_OUTPUT__ output_sdf=$(realpath \"$OUTPUT_SDF\")\"\necho \"__BASH_OUTPUT__ num_written=$NWRITTEN\"\necho \"__BASH_OUTPUT__ ngl_structures=$NGL\"\n",
+        "function_name": "docking_poses_to_sdf_ngl_scene",
+        "CONDA_ENV": "docking-biostudio",
+        "OUTPUT_SDF": "${WORKSPACE}/data/rdkit-docking-dataset/results/medium/rdk-dk-m03-pose-descriptors/caffeine_poses.sdf"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 0
+      }
+    },
+    {
+      "desc": "3D shape descriptors on caffeine (pose-context)",
+      "id": "d3",
+      "ref": "custom:node_ef3ecab5",
+      "kind": "script",
+      "title": "Calculate 3D Descriptors",
+      "label": "Calculate 3D Descriptors",
+      "origin": "custom:node_ef3ecab5",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        },
+        {
+          "id": "random_seed",
+          "name": "random_seed",
+          "dtype": "int",
+          "description": "Random seed for reproducible ETKDG embedding",
+          "role": "param"
+        },
+        {
+          "id": "optimize",
+          "name": "optimize",
+          "dtype": "bool",
+          "description": "Run MMFF (fallback UFF) geometry optimization after embedding",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "descriptors_3d",
+          "name": "descriptors_3d",
+          "dtype": "dict",
+          "description": "3D shape descriptors: PMI1-3, NPR1-2, asphericity, eccentricity, inertial shape factor, radius of gyration, spherocity index, PBF",
+          "fields": [
+            "PMI1",
+            "PMI2",
+            "PMI3",
+            "NPR1",
+            "NPR2",
+            "Asphericity",
+            "Eccentricity",
+            "InertialShapeFactor",
+            "RadiusOfGyration",
+            "SpherocityIndex",
+            "PBF"
+          ]
+        },
+        {
+          "id": "molblock_3d",
+          "name": "molblock_3d",
+          "dtype": "string",
+          "description": "Mol block with 3D coordinates"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def calculate_3d_descriptors(smiles=\"\", random_seed=42, optimize=True):\n    from rdkit import Chem\n    from rdkit.Chem import AllChem, rdMolDescriptors\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n    mol = Chem.AddHs(mol)\n\n    params = AllChem.ETKDGv3()\n    params.randomSeed = int(random_seed)\n    if AllChem.EmbedMolecule(mol, params) != 0:\n        raise ValueError(\"3D embedding failed\")\n\n    if optimize:\n        if AllChem.MMFFHasAllMoleculeParams(mol):\n            AllChem.MMFFOptimizeMolecule(mol)\n        else:\n            AllChem.UFFOptimizeMolecule(mol)\n\n    descriptors_3d = {\n        \"PMI1\": rdMolDescriptors.CalcPMI1(mol),\n        \"PMI2\": rdMolDescriptors.CalcPMI2(mol),\n        \"PMI3\": rdMolDescriptors.CalcPMI3(mol),\n        \"NPR1\": rdMolDescriptors.CalcNPR1(mol),\n        \"NPR2\": rdMolDescriptors.CalcNPR2(mol),\n        \"Asphericity\": rdMolDescriptors.CalcAsphericity(mol),\n        \"Eccentricity\": rdMolDescriptors.CalcEccentricity(mol),\n        \"InertialShapeFactor\": rdMolDescriptors.CalcInertialShapeFactor(mol),\n        \"RadiusOfGyration\": rdMolDescriptors.CalcRadiusOfGyration(mol),\n        \"SpherocityIndex\": rdMolDescriptors.CalcSpherocityIndex(mol),\n        \"PBF\": rdMolDescriptors.CalcPBF(mol),\n    }\n    result = {\"descriptors_3d\": descriptors_3d, \"molblock_3d\": Chem.MolToMolBlock(mol)}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "calculate_3d_descriptors",
+        "optimize": true
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 190
+      }
+    },
+    {
+      "id": "in_preplig_INPUT_FILE",
+      "ref": "sys:data:string",
+      "title": "caffeine.sdf",
+      "desc": "Input INPUT_FILE for preplig",
+      "kind": "tool",
+      "label": "caffeine.sdf",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "${WORKSPACE}/data/docking-dataset/inputs/ligands/caffeine.sdf"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 514
+      }
+    },
+    {
+      "id": "in_dock_RECEPTOR_PDBQT",
+      "ref": "sys:data:string",
+      "title": "6lu7_protein.pdbqt",
+      "desc": "Input RECEPTOR_PDBQT for dock",
+      "kind": "tool",
+      "label": "6lu7_protein.pdbqt",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "${WORKSPACE}/data/rdkit-docking-dataset/inputs/receptors/6lu7_protein.pdbqt"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 652
+      }
+    },
+    {
+      "id": "in_dock_CENTER",
+      "ref": "sys:data:list",
+      "title": "dock CENTER",
+      "desc": "Input CENTER for dock",
+      "kind": "tool",
+      "label": "dock CENTER",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "list"
+        }
+      ],
+      "params": {
+        "value": [
+          -11.751,
+          14.739,
+          65.402
+        ]
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 790
+      }
+    },
+    {
+      "id": "in_poses_RECEPTOR_PDB",
+      "ref": "sys:data:string",
+      "title": "6lu7_protein.pdb",
+      "desc": "Input RECEPTOR_PDB for poses",
+      "kind": "tool",
+      "label": "6lu7_protein.pdb",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "${WORKSPACE}/data/rdkit-docking-dataset/inputs/receptors/6lu7_protein.pdb"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 928
+      }
+    },
+    {
+      "id": "in_d3_smiles",
+      "ref": "sys:data:string",
+      "title": "d3 smiles",
+      "desc": "Input smiles for d3",
+      "kind": "tool",
+      "label": "d3 smiles",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "CN1C=NC2=C1C(=O)N(C)C(=O)N2C"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 1066
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "preplig.ligand_pdbqt",
+      "to": "dock.LIGAND_PDBQT"
+    },
+    {
+      "from": "dock.out_pdbqt",
+      "to": "poses.POSES_PDBQT"
+    },
+    {
+      "from": "in_preplig_INPUT_FILE.value",
+      "to": "preplig.INPUT_FILE"
+    },
+    {
+      "from": "in_dock_RECEPTOR_PDBQT.value",
+      "to": "dock.RECEPTOR_PDBQT"
+    },
+    {
+      "from": "in_dock_CENTER.value",
+      "to": "dock.CENTER"
+    },
+    {
+      "from": "in_poses_RECEPTOR_PDB.value",
+      "to": "poses.RECEPTOR_PDB"
+    },
+    {
+      "from": "in_d3_smiles.value",
+      "to": "d3.smiles"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

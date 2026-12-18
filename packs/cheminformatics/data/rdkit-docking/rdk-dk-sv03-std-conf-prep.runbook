@@ -1,0 +1,364 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a24411b3008da554",
+  "name": "rdk-dk-sv03-std-conf-prep",
+  "meta": {
+    "created": "2026-12-05T02:39:00.352Z",
+    "modified": "2026-12-05T02:39:00.352Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "4-ethoxybenzamide SMILES for docking prep",
+      "id": "in_smiles",
+      "params": {
+        "value": "CCOc1ccc(C(N)=O)cc1"
+      },
+      "ref": "sys:data:string",
+      "title": "benzamide_4et_smiles",
+      "kind": "tool",
+      "label": "benzamide_4et_smiles",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Standardize the benzamide analog",
+      "id": "std",
+      "params": {
+        "code": "def standardize_molecule(smiles=\"\", keep_largest_fragment=True, neutralize=True, canonical_tautomer=True, remove_stereo=False):\n    from rdkit import Chem\n    from rdkit.Chem.MolStandardize import rdMolStandardize\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    num_before = len(Chem.GetMolFrags(mol))\n    mol = rdMolStandardize.Cleanup(mol)\n    if keep_largest_fragment:\n        mol = rdMolStandardize.FragmentParent(mol)\n    if neutralize:\n        mol = rdMolStandardize.Uncharger().uncharge(mol)\n    if canonical_tautomer:\n        mol = rdMolStandardize.CanonicalTautomer(mol)\n    if remove_stereo:\n        Chem.RemoveStereochemistry(mol)\n\n    num_after = len(Chem.GetMolFrags(mol))\n    result = {\n        \"smiles\": Chem.MolToSmiles(mol),\n        \"molblock\": Chem.MolToMolBlock(mol),\n        \"num_fragments_before\": num_before,\n        \"fragments_removed\": num_before - num_after,\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "standardize_molecule",
+        "keep_largest_fragment": true,
+        "neutralize": true
+      },
+      "ref": "custom:node_50fc5483",
+      "title": "Standardize Molecule",
+      "kind": "script",
+      "label": "Standardize Molecule",
+      "origin": "custom:node_50fc5483",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule to standardize",
+          "role": "param"
+        },
+        {
+          "id": "keep_largest_fragment",
+          "name": "keep_largest_fragment",
+          "dtype": "bool",
+          "description": "Strip salts/solvents, keeping the largest organic fragment",
+          "role": "param"
+        },
+        {
+          "id": "neutralize",
+          "name": "neutralize",
+          "dtype": "bool",
+          "description": "Neutralize charges where possible",
+          "role": "param"
+        },
+        {
+          "id": "canonical_tautomer",
+          "name": "canonical_tautomer",
+          "dtype": "bool",
+          "description": "Pick the canonical tautomer",
+          "role": "param"
+        },
+        {
+          "id": "remove_stereo",
+          "name": "remove_stereo",
+          "dtype": "bool",
+          "description": "Remove all stereochemistry",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "Standardized canonical SMILES"
+        },
+        {
+          "id": "molblock",
+          "name": "molblock",
+          "dtype": "string",
+          "description": "Mol block of the standardized molecule"
+        },
+        {
+          "id": "num_fragments_before",
+          "name": "num_fragments_before",
+          "dtype": "int",
+          "description": "Number of disconnected fragments in the input"
+        },
+        {
+          "id": "fragments_removed",
+          "name": "fragments_removed",
+          "dtype": "int",
+          "description": "How many fragments were removed (salts/solvents)"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Generate 3D conformer of the standardized analog",
+      "id": "conf",
+      "params": {
+        "code": "def generate_conformer(smiles=\"\", random_seed=42, optimize=True, max_iters=500):\n    from rdkit import Chem\n    from rdkit.Chem import AllChem\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n    mol = Chem.AddHs(mol)\n\n    params = AllChem.ETKDGv3()\n    params.randomSeed = int(random_seed)\n    if AllChem.EmbedMolecule(mol, params) != 0:\n        raise ValueError(\"3D embedding failed\")\n\n    converged = True\n    force_field = \"none\"\n    if optimize:\n        if AllChem.MMFFHasAllMoleculeParams(mol):\n            force_field = \"mmff\"\n            converged = AllChem.MMFFOptimizeMolecule(mol, maxIters=int(max_iters)) == 0\n        else:\n            force_field = \"uff\"\n            converged = AllChem.UFFOptimizeMolecule(mol, maxIters=int(max_iters)) == 0\n\n    result = {\n        \"molblock_3d\": Chem.MolToMolBlock(mol),\n        \"converged\": converged,\n        \"force_field\": force_field,\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "generate_conformer",
+        "max_iters": 2000,
+        "optimize": true,
+        "random_seed": 42
+      },
+      "ref": "custom:node_ad1a2778",
+      "title": "Generate Conformer",
+      "kind": "script",
+      "label": "Generate Conformer",
+      "origin": "custom:node_ad1a2778",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        },
+        {
+          "id": "random_seed",
+          "name": "random_seed",
+          "dtype": "int",
+          "description": "Random seed for reproducible embedding",
+          "role": "param"
+        },
+        {
+          "id": "optimize",
+          "name": "optimize",
+          "dtype": "bool",
+          "description": "Run force-field optimization after embedding",
+          "role": "param"
+        },
+        {
+          "id": "max_iters",
+          "name": "max_iters",
+          "dtype": "int",
+          "description": "Force-field optimization iteration cap",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "molblock_3d",
+          "name": "molblock_3d",
+          "dtype": "string",
+          "description": "Mol block with embedded + optimized 3D coordinates"
+        },
+        {
+          "id": "converged",
+          "name": "converged",
+          "dtype": "bool",
+          "description": "True if force-field optimization converged"
+        },
+        {
+          "id": "force_field",
+          "name": "force_field",
+          "dtype": "string",
+          "description": "Force field used: mmff | uff | none"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Write conformer to SDF for meeko prep",
+      "id": "ngl",
+      "params": {
+        "code": "def molblock_to_ngl_structures(molblock_3d=\"\", output_path=\"out/conformer_3d.sdf\", name=\"conformer\", representation=\"ball+stick\"):\n    import os\n    import json as _json\n\n    path = os.path.abspath(output_path or \"conformer_3d.sdf\")\n    os.makedirs(os.path.dirname(path), exist_ok=True)\n    with open(path, \"w\") as f:\n        f.write(molblock_3d)\n        if not molblock_3d.rstrip().endswith(\"$$$$\"):\n            f.write(\"\\n$$$$\\n\")\n\n    structures = [{\"file_path\": path, \"file_type\": \"sdf\", \"representation\": representation, \"name\": name}]\n    result = {\"structures\": structures, \"sdf_path\": path}\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "molblock_to_ngl_structures",
+        "name": "benzamide_4et",
+        "output_path": "${WORKSPACE}/data/variant-dataset/results/rdkit-docking/long/rdk-dk-sv03/benzamide_4et_3d.sdf",
+        "representation": "ball-and-stick"
+      },
+      "ref": "custom:node_b4e7c2a1",
+      "title": "Molblock to NGL Spec",
+      "kind": "script",
+      "label": "Molblock to NGL Spec",
+      "origin": "custom:node_b4e7c2a1",
+      "language": "python",
+      "in": [
+        {
+          "id": "molblock_3d",
+          "name": "molblock_3d",
+          "dtype": "string",
+          "description": "3D mol block (e.g. from Generate Conformer)",
+          "role": "param"
+        },
+        {
+          "id": "output_path",
+          "name": "output_path",
+          "dtype": "file",
+          "description": "SDF destination path, e.g. out/conformer_3d.sdf",
+          "role": "sink"
+        },
+        {
+          "id": "name",
+          "name": "name",
+          "dtype": "string",
+          "description": "Display name in the NGL viewer",
+          "role": "param"
+        },
+        {
+          "id": "representation",
+          "name": "representation",
+          "dtype": "string",
+          "description": "NGL representation: ball+stick, licorice, spacefill, line...",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "structures",
+          "name": "structures",
+          "dtype": "any",
+          "description": "NGL structures spec list \u2014 connect to the NGL Viewer 'structures' input"
+        },
+        {
+          "id": "sdf_path",
+          "name": "sdf_path",
+          "dtype": "file",
+          "description": "Absolute path of the written SDF file"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 900,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Meeko-prep the analog SDF to PDBQT",
+      "id": "preplig",
+      "params": {
+        "code": "#!/bin/bash\nset -euo pipefail\n\n# Input variables (will become input handles)\nCONDA_ENV=\"${CONDA_ENV:-docking-biostudio}\"\nINPUT_FILE=\"\"\nOUTPUT_PDBQT=\"out/docking/ligand.pdbqt\"\n\n# Activate conda environment\nif command -v conda &>/dev/null; then\n    set +u\n    eval \"$(conda shell.bash hook)\"\n    conda activate \"$CONDA_ENV\"\n    set -u\n    echo \"Activated conda env: $CONDA_ENV\"\nelse\n    echo \"Conda not found - running in current environment\"\nfi\n\nif [ ! -f \"$INPUT_FILE\" ]; then\n    echo \"ERROR: ligand file not found: $INPUT_FILE\" >&2\n    exit 1\nfi\nmkdir -p \"$(dirname \"$OUTPUT_PDBQT\")\"\n\next=\"${INPUT_FILE##*.}\"\nif [ \"$ext\" = \"pdbqt\" ]; then\n    cp \"$INPUT_FILE\" \"$OUTPUT_PDBQT\"\n    echo \"Input already PDBQT - copied to $OUTPUT_PDBQT\"\nelse\n    mk_prepare_ligand.py -i \"$INPUT_FILE\" -o \"$OUTPUT_PDBQT\"\nfi\n\nif [ ! -s \"$OUTPUT_PDBQT\" ]; then\n    echo \"ERROR: ligand PDBQT was not produced\" >&2\n    exit 1\nfi\necho \"__BASH_OUTPUT__ ligand_pdbqt=$(realpath \"$OUTPUT_PDBQT\")\"\n",
+        "function_name": "docking_prepare_ligand",
+        "CONDA_ENV": "docking-biostudio",
+        "OUTPUT_PDBQT": "${WORKSPACE}/data/variant-dataset/results/rdkit-docking/long/rdk-dk-sv03/benzamide_4et.pdbqt"
+      },
+      "ref": "custom:node_0492f960",
+      "title": "Docking: Prepare Ligand",
+      "kind": "script",
+      "label": "Docking: Prepare Ligand",
+      "origin": "custom:node_0492f960",
+      "language": "bash",
+      "in": [
+        {
+          "id": "CONDA_ENV",
+          "name": "CONDA_ENV",
+          "dtype": "any",
+          "description": "docking-biostudio \u2014 conda environment name",
+          "role": "data"
+        },
+        {
+          "id": "INPUT_FILE",
+          "name": "INPUT_FILE",
+          "dtype": "file",
+          "description": "out/rdkit/ligand.sdf \u2014 3D ligand file (sdf/mol/mol2, or pdbqt to pass through)",
+          "role": "data"
+        },
+        {
+          "id": "OUTPUT_PDBQT",
+          "name": "OUTPUT_PDBQT",
+          "dtype": "any",
+          "description": "out/docking/ligand.pdbqt \u2014 output PDBQT path",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "ligand_pdbqt",
+          "name": "ligand_pdbqt",
+          "dtype": "any",
+          "description": "out/docking/ligand.pdbqt \u2014 prepared ligand, feed to Vina Docking"
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 1200,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "in_smiles.value",
+      "to": "std.smiles"
+    },
+    {
+      "from": "std.smiles",
+      "to": "conf.smiles"
+    },
+    {
+      "from": "conf.molblock_3d",
+      "to": "ngl.molblock_3d"
+    },
+    {
+      "from": "ngl.sdf_path",
+      "to": "preplig.INPUT_FILE"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

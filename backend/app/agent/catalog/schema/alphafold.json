@@ -1,0 +1,1 @@
+{"base_url": "https://alphafold.ebi.ac.uk/api", "endpoints": ["/prediction/{uniprot_id}", "/uniprot/summary/{uniprot_id}.json", "/annotations/{uniprot_id}"], "note": "Query by UniProt accession ID"}

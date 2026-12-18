@@ -1,0 +1,98 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_d49d418bb92844c5",
+  "name": "db-s0936-structure-lookup-and-comparison",
+  "meta": {
+    "created": "2026-12-06T01:58:25.000Z",
+    "modified": "2026-12-06T01:58:25.000Z",
+    "author": "",
+    "tags": [
+      "database",
+      "short"
+    ]
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "id": "q_in",
+      "ref": "sys:data:string",
+      "title": "query_input",
+      "desc": "Input: UniProt accession for the AlphaFold prediction",
+      "kind": "tool",
+      "label": "query_input",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "P00533"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "lookup",
+      "ref": "custom:node_6a6a978c",
+      "kind": "script",
+      "title": "AlphaFold \u2014 Get Prediction",
+      "label": "AlphaFold \u2014 Get Prediction",
+      "origin": "custom:node_6a6a978c",
+      "language": "python",
+      "in": [
+        {
+          "id": "uniprot_id",
+          "name": "uniprot_id",
+          "dtype": "string",
+          "description": "UniProt accession (e.g., \"P04637\")",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "bool",
+          "description": "Whether the query succeeded"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "Raw result payload from AlphaFold.get_prediction"
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "string",
+          "description": "Error message if the query failed"
+        }
+      ],
+      "params": {
+        "code": "def alphafold_get_prediction(uniprot_id=''):\n    import json as _json\n    from app.routes.ai_chat_agent.bio_fetchers import execute_database_operation\n\n    kwargs = {}\n    kwargs[\"uniprot_id\"] = uniprot_id\n\n    res = execute_database_operation(\"alphafold\", \"get_prediction\", **kwargs)\n    result = {\n        \"success\": bool(res.get(\"success\")) if isinstance(res, dict) else False,\n        \"result\": res.get(\"result\", res) if isinstance(res, dict) else res,\n        \"error\": res.get(\"error\", \"\") if isinstance(res, dict) else \"unexpected result\",\n    }\n    print(_json.dumps(result, indent=2, default=str))\n    return result\n\n_kw = {k: globals()[k] for k in ('uniprot_id',) if k in globals()}\n_res = alphafold_get_prediction(**_kw)\nglobals().update(_res if isinstance(_res, dict) else {'result': _res})\n",
+        "function_name": "alphafold_get_prediction"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      },
+      "desc": "AlphaFold \u2014 Get Prediction"
+    }
+  ],
+  "edges": [
+    {
+      "from": "q_in.value",
+      "to": "lookup.uniprot_id"
+    }
+  ]
+}

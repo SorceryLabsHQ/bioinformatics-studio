@@ -1,0 +1,214 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a24411b2fa0ec463",
+  "name": "rdk-dk-sv02-std-screen",
+  "meta": {
+    "created": "2026-12-05T02:39:00.346Z",
+    "modified": "2026-12-05T02:39:00.346Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Paracetamol SMILES input for standardization",
+      "id": "in_smiles",
+      "params": {
+        "value": "CC(=O)Nc1ccc(O)cc1"
+      },
+      "ref": "sys:data:string",
+      "title": "paracetamol_smiles",
+      "kind": "tool",
+      "label": "paracetamol_smiles",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Standardize paracetamol before alert screening",
+      "id": "std",
+      "params": {
+        "code": "def standardize_molecule(smiles=\"\", keep_largest_fragment=True, neutralize=True, canonical_tautomer=True, remove_stereo=False):\n    from rdkit import Chem\n    from rdkit.Chem.MolStandardize import rdMolStandardize\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    num_before = len(Chem.GetMolFrags(mol))\n    mol = rdMolStandardize.Cleanup(mol)\n    if keep_largest_fragment:\n        mol = rdMolStandardize.FragmentParent(mol)\n    if neutralize:\n        mol = rdMolStandardize.Uncharger().uncharge(mol)\n    if canonical_tautomer:\n        mol = rdMolStandardize.CanonicalTautomer(mol)\n    if remove_stereo:\n        Chem.RemoveStereochemistry(mol)\n\n    num_after = len(Chem.GetMolFrags(mol))\n    result = {\n        \"smiles\": Chem.MolToSmiles(mol),\n        \"molblock\": Chem.MolToMolBlock(mol),\n        \"num_fragments_before\": num_before,\n        \"fragments_removed\": num_before - num_after,\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "standardize_molecule",
+        "keep_largest_fragment": true,
+        "neutralize": true
+      },
+      "ref": "custom:node_50fc5483",
+      "title": "Standardize Molecule",
+      "kind": "script",
+      "label": "Standardize Molecule",
+      "origin": "custom:node_50fc5483",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule to standardize",
+          "role": "param"
+        },
+        {
+          "id": "keep_largest_fragment",
+          "name": "keep_largest_fragment",
+          "dtype": "bool",
+          "description": "Strip salts/solvents, keeping the largest organic fragment",
+          "role": "param"
+        },
+        {
+          "id": "neutralize",
+          "name": "neutralize",
+          "dtype": "bool",
+          "description": "Neutralize charges where possible",
+          "role": "param"
+        },
+        {
+          "id": "canonical_tautomer",
+          "name": "canonical_tautomer",
+          "dtype": "bool",
+          "description": "Pick the canonical tautomer",
+          "role": "param"
+        },
+        {
+          "id": "remove_stereo",
+          "name": "remove_stereo",
+          "dtype": "bool",
+          "description": "Remove all stereochemistry",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "Standardized canonical SMILES"
+        },
+        {
+          "id": "molblock",
+          "name": "molblock",
+          "dtype": "string",
+          "description": "Mol block of the standardized molecule"
+        },
+        {
+          "id": "num_fragments_before",
+          "name": "num_fragments_before",
+          "dtype": "int",
+          "description": "Number of disconnected fragments in the input"
+        },
+        {
+          "id": "fragments_removed",
+          "name": "fragments_removed",
+          "dtype": "int",
+          "description": "How many fragments were removed (salts/solvents)"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "desc": "PAINS/BRENK/NIH/ZINC screen on standardized paracetamol",
+      "id": "screen",
+      "params": {
+        "code": "def screen_filters(smiles=\"\", catalogs=\"PAINS,BRENK,NIH,ZINC\"):\n    from rdkit import Chem\n    from rdkit.Chem.FilterCatalog import FilterCatalog, FilterCatalogParams\n\n    catalog_map = {\n        \"PAINS\": FilterCatalogParams.FilterCatalogs.PAINS,\n        \"PAINS_A\": FilterCatalogParams.FilterCatalogs.PAINS_A,\n        \"PAINS_B\": FilterCatalogParams.FilterCatalogs.PAINS_B,\n        \"PAINS_C\": FilterCatalogParams.FilterCatalogs.PAINS_C,\n        \"BRENK\": FilterCatalogParams.FilterCatalogs.BRENK,\n        \"NIH\": FilterCatalogParams.FilterCatalogs.NIH,\n        \"ZINC\": FilterCatalogParams.FilterCatalogs.ZINC,\n        \"CHEMBL\": FilterCatalogParams.FilterCatalogs.CHEMBL,\n        \"ALL\": FilterCatalogParams.FilterCatalogs.ALL,\n    }\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    params = FilterCatalogParams()\n    selected = [c.strip().upper() for c in (catalogs or \"PAINS\").split(\",\") if c.strip()]\n    for name in selected:\n        if name not in catalog_map:\n            raise ValueError(f\"Unknown catalog: {name}. Valid: {sorted(catalog_map)}\")\n        params.AddCatalog(catalog_map[name])\n\n    catalog = FilterCatalog(params)\n    flags = []\n    for match in catalog.GetMatches(mol):\n        try:\n            scope = match.GetProp(\"Scope\")\n        except Exception:\n            scope = \"\"\n        try:\n            desc = match.GetDescription()\n        except Exception:\n            desc = \"\"\n        flags.append({\"catalog\": scope, \"description\": desc})\n\n    result = {\"flags\": flags, \"num_flags\": len(flags), \"passed\": len(flags) == 0}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "screen_filters",
+        "catalogs": "PAINS,BRENK,NIH,ZINC"
+      },
+      "ref": "custom:node_2c13c464",
+      "title": "Screen Filter Catalogs",
+      "kind": "script",
+      "label": "Screen Filter Catalogs",
+      "origin": "custom:node_2c13c464",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule to screen",
+          "role": "param"
+        },
+        {
+          "id": "catalogs",
+          "name": "catalogs",
+          "dtype": "string",
+          "description": "Comma-separated catalogs: PAINS, PAINS_A/B/C, BRENK, NIH, ZINC, CHEMBL or ALL",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "flags",
+          "name": "flags",
+          "dtype": "list",
+          "description": "Matched structural alerts: {catalog, description}"
+        },
+        {
+          "id": "num_flags",
+          "name": "num_flags",
+          "dtype": "int",
+          "description": "Number of alerts matched"
+        },
+        {
+          "id": "passed",
+          "name": "passed",
+          "dtype": "bool",
+          "description": "True when no structural alert matched"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "in_smiles.value",
+      "to": "std.smiles"
+    },
+    {
+      "from": "std.smiles",
+      "to": "screen.smiles"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

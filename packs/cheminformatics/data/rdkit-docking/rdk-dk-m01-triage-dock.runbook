@@ -1,0 +1,708 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a2440366ff558938",
+  "name": "rdk-dk-m01-triage-dock",
+  "meta": {
+    "created": "2026-12-05T02:23:23.391Z",
+    "modified": "2026-12-05T02:32:45.742Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "id": "read",
+      "kind": "script",
+      "ref": "custom:node_0fbab288",
+      "label": "Read Molecule File",
+      "params": {
+        "code": "def read_molecule_file(file_path=\"\", smiles_column=\"smiles\", name_column=\"\", delimiter=\"\"):\n    import os\n    import csv\n    from rdkit import Chem\n\n    ext = os.path.splitext(file_path)[1].lower()\n    records = []\n\n    if ext in (\".sdf\", \".sd\"):\n        for mol in Chem.SDMolSupplier(file_path):\n            if mol is None:\n                continue\n            rec = mol.GetPropsAsDict()\n            rec[\"smiles\"] = Chem.MolToSmiles(mol)\n            rec[\"molblock\"] = Chem.MolToMolBlock(mol)\n            records.append(rec)\n    else:\n        with open(file_path, newline=\"\") as f:\n            lines = [ln for ln in f.read().splitlines() if ln.strip()]\n        if lines:\n            delim = delimiter\n            if not delim:\n                delim = \"\\t\" if ext == \".tsv\" else (\",\" if ext == \".csv\" else \" \")\n            if delim == \"\\\\t\":\n                delim = \"\\t\"\n            rows = list(csv.reader(lines, delimiter=delim))\n            header = None\n            if rows and smiles_column in [c.strip() for c in rows[0]]:\n                header = [c.strip() for c in rows[0]]\n                rows = rows[1:]\n            for row in rows:\n                if not row:\n                    continue\n                rec = {}\n                if header:\n                    rec = {header[i]: row[i] for i in range(min(len(header), len(row)))}\n                    smi = rec.get(smiles_column, row[0])\n                else:\n                    smi = row[0].strip()\n                    if len(row) > 1:\n                        rec[\"name\"] = row[1].strip()\n                mol = Chem.MolFromSmiles(smi)\n                if mol is None:\n                    continue\n                rec[\"smiles\"] = Chem.MolToSmiles(mol)\n                records.append(rec)\n\n    result = {\n        \"records\": records,\n        \"smiles_list\": [r[\"smiles\"] for r in records],\n        \"num_records\": len(records),\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "read_molecule_file"
+      },
+      "in": [
+        {
+          "id": "file_path",
+          "name": "file_path",
+          "dtype": "file",
+          "description": "Path to an .sdf/.sd, .smi, .csv or .tsv molecule file",
+          "role": "data",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "smiles_column",
+          "name": "smiles_column",
+          "dtype": "string",
+          "description": "Header name of the SMILES column (CSV/TSV inputs)",
+          "role": "param",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "name_column",
+          "name": "name_column",
+          "dtype": "string",
+          "description": "Header name of the name column (optional)",
+          "role": "param",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "delimiter",
+          "name": "delimiter",
+          "dtype": "string",
+          "description": "Column delimiter override (e.g. ',' or tab); auto-detected from extension when empty",
+          "role": "param",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "out": [
+        {
+          "id": "records",
+          "name": "records",
+          "dtype": "list",
+          "description": "List of record dicts: smiles + all properties from the file",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "smiles_list",
+          "name": "smiles_list",
+          "dtype": "list",
+          "description": "Canonical SMILES for every record",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "num_records",
+          "name": "num_records",
+          "dtype": "int",
+          "description": "Number of molecules read",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "ui": {
+        "output_open": true,
+        "x": 310.35135135135135,
+        "y": -335.27083333333337
+      },
+      "desc": "Read the 24-compound SMILES library",
+      "title": "Read Molecule File",
+      "origin": "custom:node_0fbab288",
+      "language": "python",
+      "type": "script"
+    },
+    {
+      "id": "qed",
+      "kind": "script",
+      "ref": "custom:node_4636bf69",
+      "label": "Drug Likeness Score",
+      "params": {
+        "code": "def drug_likeness(smiles=\"\"):\n    from rdkit import Chem\n    from rdkit.Chem import QED, rdMolDescriptors\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    props = QED.properties(mol)  # MW, ALOGP, HBA, HBD, PSA, ROTB, AROM, ALERTS\n    lipinski_violations = (\n        int(props.MW > 500)\n        + int(props.ALOGP > 5)\n        + int(props.HBD > 5)\n        + int(props.HBA > 10)\n    )\n    tpsa = rdMolDescriptors.CalcTPSA(mol)\n    veber_violations = int(tpsa > 140) + int(props.ROTB > 10)\n\n    drug_likeness = {\n        \"QED\": QED.qed(mol),\n        \"MW\": props.MW,\n        \"ALOGP\": props.ALOGP,\n        \"HBA\": props.HBA,\n        \"HBD\": props.HBD,\n        \"PSA\": props.PSA,\n        \"ROTB\": props.ROTB,\n        \"AROM\": props.AROM,\n        \"ALERTS\": props.ALERTS,\n        \"LipinskiViolations\": lipinski_violations,\n        \"LipinskiPass\": lipinski_violations == 0,\n        \"VeberViolations\": veber_violations,\n        \"VeberPass\": veber_violations == 0,\n    }\n    result = {\"drug_likeness\": drug_likeness}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "drug_likeness"
+      },
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "out": [
+        {
+          "id": "drug_likeness",
+          "name": "drug_likeness",
+          "dtype": "dict",
+          "description": "QED score + its component properties + Lipinski RO5 and Veber violation counts with pass flags",
+          "fields": [
+            "QED",
+            "MW",
+            "ALOGP",
+            "HBA",
+            "HBD",
+            "PSA",
+            "ROTB",
+            "AROM",
+            "ALERTS",
+            "LipinskiViolations",
+            "LipinskiPass",
+            "VeberViolations",
+            "VeberPass"
+          ],
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "ui": {
+        "output_open": true,
+        "x": 306.5855855855856,
+        "y": -37.957207207207205
+      },
+      "desc": "QED + Lipinski/Veber gate on the first library compound",
+      "title": "Drug Likeness Score",
+      "origin": "custom:node_4636bf69",
+      "language": "python",
+      "type": "script"
+    },
+    {
+      "id": "pains",
+      "kind": "script",
+      "ref": "custom:node_2c13c464",
+      "label": "Screen Filter Catalogs",
+      "params": {
+        "code": "def screen_filters(smiles=\"\", catalogs=\"PAINS,BRENK,NIH,ZINC\"):\n    from rdkit import Chem\n    from rdkit.Chem.FilterCatalog import FilterCatalog, FilterCatalogParams\n\n    catalog_map = {\n        \"PAINS\": FilterCatalogParams.FilterCatalogs.PAINS,\n        \"PAINS_A\": FilterCatalogParams.FilterCatalogs.PAINS_A,\n        \"PAINS_B\": FilterCatalogParams.FilterCatalogs.PAINS_B,\n        \"PAINS_C\": FilterCatalogParams.FilterCatalogs.PAINS_C,\n        \"BRENK\": FilterCatalogParams.FilterCatalogs.BRENK,\n        \"NIH\": FilterCatalogParams.FilterCatalogs.NIH,\n        \"ZINC\": FilterCatalogParams.FilterCatalogs.ZINC,\n        \"CHEMBL\": FilterCatalogParams.FilterCatalogs.CHEMBL,\n        \"ALL\": FilterCatalogParams.FilterCatalogs.ALL,\n    }\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    params = FilterCatalogParams()\n    selected = [c.strip().upper() for c in (catalogs or \"PAINS\").split(\",\") if c.strip()]\n    for name in selected:\n        if name not in catalog_map:\n            raise ValueError(f\"Unknown catalog: {name}. Valid: {sorted(catalog_map)}\")\n        params.AddCatalog(catalog_map[name])\n\n    catalog = FilterCatalog(params)\n    flags = []\n    for match in catalog.GetMatches(mol):\n        try:\n            scope = match.GetProp(\"Scope\")\n        except Exception:\n            scope = \"\"\n        try:\n            desc = match.GetDescription()\n        except Exception:\n            desc = \"\"\n        flags.append({\"catalog\": scope, \"description\": desc})\n\n    result = {\"flags\": flags, \"num_flags\": len(flags), \"passed\": len(flags) == 0}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "screen_filters",
+        "catalogs": "PAINS,BRENK,NIH,ZINC"
+      },
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule to screen",
+          "role": "param",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "catalogs",
+          "name": "catalogs",
+          "dtype": "string",
+          "description": "Comma-separated catalogs: PAINS, PAINS_A/B/C, BRENK, NIH, ZINC, CHEMBL or ALL",
+          "role": "param",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "out": [
+        {
+          "id": "flags",
+          "name": "flags",
+          "dtype": "list",
+          "description": "Matched structural alerts: {catalog, description}",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "num_flags",
+          "name": "num_flags",
+          "dtype": "int",
+          "description": "Number of alerts matched",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "passed",
+          "name": "passed",
+          "dtype": "bool",
+          "description": "True when no structural alert matched",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "ui": {
+        "output_open": true,
+        "x": 316,
+        "y": 404
+      },
+      "desc": "PAINS/BRENK/NIH/ZINC screen on aspirin",
+      "title": "Screen Filter Catalogs",
+      "origin": "custom:node_2c13c464",
+      "language": "python",
+      "type": "script"
+    },
+    {
+      "id": "preplig",
+      "kind": "script",
+      "ref": "custom:node_0492f960",
+      "label": "Docking: Prepare Ligand",
+      "params": {
+        "code": "#!/bin/bash\nset -euo pipefail\n\n# Input variables (will become input handles)\nCONDA_ENV=\"${CONDA_ENV:-docking-biostudio}\"\nINPUT_FILE=\"\"\nOUTPUT_PDBQT=\"out/docking/ligand.pdbqt\"\n\n# Activate conda environment\nif command -v conda &>/dev/null; then\n    set +u\n    eval \"$(conda shell.bash hook)\"\n    conda activate \"$CONDA_ENV\"\n    set -u\n    echo \"Activated conda env: $CONDA_ENV\"\nelse\n    echo \"Conda not found - running in current environment\"\nfi\n\nif [ ! -f \"$INPUT_FILE\" ]; then\n    echo \"ERROR: ligand file not found: $INPUT_FILE\" >&2\n    exit 1\nfi\nmkdir -p \"$(dirname \"$OUTPUT_PDBQT\")\"\n\next=\"${INPUT_FILE##*.}\"\nif [ \"$ext\" = \"pdbqt\" ]; then\n    cp \"$INPUT_FILE\" \"$OUTPUT_PDBQT\"\n    echo \"Input already PDBQT - copied to $OUTPUT_PDBQT\"\nelse\n    mk_prepare_ligand.py -i \"$INPUT_FILE\" -o \"$OUTPUT_PDBQT\"\nfi\n\nif [ ! -s \"$OUTPUT_PDBQT\" ]; then\n    echo \"ERROR: ligand PDBQT was not produced\" >&2\n    exit 1\nfi\necho \"__BASH_OUTPUT__ ligand_pdbqt=$(realpath \"$OUTPUT_PDBQT\")\"\n",
+        "function_name": "docking_prepare_ligand",
+        "CONDA_ENV": "docking-biostudio",
+        "OUTPUT_PDBQT": "${WORKSPACE}/data/rdkit-docking-dataset/results/medium/rdk-dk-m01-triage-dock/aspirin.pdbqt"
+      },
+      "in": [
+        {
+          "id": "CONDA_ENV",
+          "name": "CONDA_ENV",
+          "dtype": "any",
+          "description": "docking-biostudio — conda environment name",
+          "role": "data",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "INPUT_FILE",
+          "name": "INPUT_FILE",
+          "dtype": "file",
+          "description": "out/rdkit/ligand.sdf — 3D ligand file (sdf/mol/mol2, or pdbqt to pass through)",
+          "role": "data",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "OUTPUT_PDBQT",
+          "name": "OUTPUT_PDBQT",
+          "dtype": "any",
+          "description": "out/docking/ligand.pdbqt — output PDBQT path",
+          "role": "sink",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "out": [
+        {
+          "id": "ligand_pdbqt",
+          "name": "ligand_pdbqt",
+          "dtype": "any",
+          "description": "out/docking/ligand.pdbqt — prepared ligand, feed to Vina Docking",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "ui": {
+        "output_open": true,
+        "x": 316,
+        "y": 658
+      },
+      "desc": "Prepare gated aspirin to PDBQT for docking",
+      "title": "Docking: Prepare Ligand",
+      "origin": "custom:node_0492f960",
+      "language": "bash",
+      "type": "script"
+    },
+    {
+      "id": "dock",
+      "kind": "script",
+      "ref": "custom:node_9de4eb2e",
+      "label": "Vina: Dock Ligand",
+      "params": {
+        "code": "#!/bin/bash\nset -euo pipefail\n\n# Input variables (will become input handles)\nCONDA_ENV=\"${CONDA_ENV:-docking-biostudio}\"\nRECEPTOR_PDBQT=\"\"\nLIGAND_PDBQT=\"\"\nBOX_CONFIG=\"\"\nCENTER=\"\"\nBOX_SIZE=\"\"\nSCORING_FUNCTION=\"vina\"\nEXHAUSTIVENESS=8\nN_POSES=9\nENERGY_RANGE=3.0\nSEED=0\nCPU=0\nOUT_PDBQT=\"out/docking/docked.pdbqt\"\n\n# Activate conda environment\nif command -v conda &>/dev/null; then\n    set +u\n    eval \"$(conda shell.bash hook)\"\n    conda activate \"$CONDA_ENV\"\n    set -u\n    echo \"Activated conda env: $CONDA_ENV\"\nelse\n    echo \"Conda not found - running in current environment\"\nfi\n\nfor f in \"$RECEPTOR_PDBQT\" \"$LIGAND_PDBQT\"; do\n    if [ ! -f \"$f\" ]; then\n        echo \"ERROR: file not found: $f\" >&2\n        exit 1\n    fi\ndone\n\n# Resolve box: config file takes precedence, else explicit center/size lists\nCX=\"\"; CY=\"\"; CZ=\"\"; SX=\"\"; SY=\"\"; SZ=\"\"\nif [ -n \"$BOX_CONFIG\" ] && [ -f \"$BOX_CONFIG\" ]; then\n    CX=$(awk -F= '/center_x/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    CY=$(awk -F= '/center_y/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    CZ=$(awk -F= '/center_z/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    SX=$(awk -F= '/size_x/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    SY=$(awk -F= '/size_y/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    SZ=$(awk -F= '/size_z/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\nelif [ -n \"$CENTER\" ] && [ -n \"$BOX_SIZE\" ]; then\n    CSTR=$(echo \"$CENTER\" | tr -d '[]() ')\n    SSTR=$(echo \"$BOX_SIZE\" | tr -d '[]() ')\n    CX=$(echo \"$CSTR\" | cut -d, -f1); CY=$(echo \"$CSTR\" | cut -d, -f2); CZ=$(echo \"$CSTR\" | cut -d, -f3)\n    SX=$(echo \"$SSTR\" | cut -d, -f1); SY=$(echo \"$SSTR\" | cut -d, -f2); SZ=$(echo \"$SSTR\" | cut -d, -f3)\nfi\nif [ -z \"${CX:-}\" ] || [ -z \"${SX:-}\" ]; then\n    echo \"ERROR: no search box - provide BOX_CONFIG (box file) or CENTER + SIZE\" >&2\n    exit 1\nfi\necho \"Box: center=($CX,$CY,$CZ) size=($SX,$SY,$SZ)\"\n\nmkdir -p \"$(dirname \"$OUT_PDBQT\")\"\nLOG=\"${OUT_PDBQT%.pdbqt}.log\"\n\nVINAARGS=(--receptor \"$RECEPTOR_PDBQT\" --ligand \"$LIGAND_PDBQT\"\n          --center_x \"$CX\" --center_y \"$CY\" --center_z \"$CZ\"\n          --size_x \"$SX\" --size_y \"$SY\" --size_z \"$SZ\"\n          --scoring \"$SCORING_FUNCTION\" --exhaustiveness \"$EXHAUSTIVENESS\"\n          --num_modes \"$N_POSES\" --energy_range \"$ENERGY_RANGE\" --out \"$OUT_PDBQT\")\nif [ \"$CPU\" -gt 0 ] 2>/dev/null; then VINAARGS+=(--cpu \"$CPU\"); fi\nif [ \"$SEED\" -ne 0 ] 2>/dev/null; then VINAARGS+=(--seed \"$SEED\"); fi\n\necho \"Running: vina ${VINAARGS[*]}\"\nvina \"${VINAARGS[@]}\" | tee \"$LOG\"\n\nif [ ! -s \"$OUT_PDBQT\" ]; then\n    echo \"ERROR: Vina produced no poses\" >&2\n    exit 1\nfi\n\n# Parse the affinity table -> compact JSON\nRESULTS=\"[\"; BEST=\"\"; COUNT=0\nwhile read -r p a lb ub; do\n    [ -n \"${p:-}\" ] || continue\n    if [ \"$COUNT\" -gt 0 ]; then RESULTS+=\",\"; fi\n    RESULTS+=\"{\\\"pose\\\":$p,\\\"affinity\\\":$a,\\\"rmsd_lb\\\":$lb,\\\"rmsd_ub\\\":$ub}\"\n    if [ -z \"$BEST\" ]; then BEST=\"$a\"; fi\n    COUNT=$((COUNT + 1))\ndone < <(awk '/^[[:space:]]*[0-9]+[[:space:]]+-?[0-9]+(\\.[0-9]+)?[[:space:]]+[0-9]+(\\.[0-9]+)?[[:space:]]+[0-9]+(\\.[0-9]+)?[[:space:]]*$/{print $1,$2,$3,$4}' \"$LOG\")\nRESULTS+=\"]\"\n\necho \"\"\necho \"Best affinity: $BEST kcal/mol  ($COUNT poses)\"\necho \"__BASH_OUTPUT__ out_pdbqt=$(realpath \"$OUT_PDBQT\")\"\necho \"__BASH_OUTPUT__ results=$RESULTS\"\necho \"__BASH_OUTPUT__ best_affinity=$BEST\"\necho \"__BASH_OUTPUT__ num_poses=$COUNT\"\necho \"__BASH_OUTPUT__ log_file=$(realpath \"$LOG\")\"\n",
+        "function_name": "vina_dock_ligand",
+        "CONDA_ENV": "docking-biostudio",
+        "BOX_SIZE": 18,
+        "EXHAUSTIVENESS": 8,
+        "N_POSES": 5,
+        "CPU": 4,
+        "SEED": 42,
+        "OUT_PDBQT": "${WORKSPACE}/data/rdkit-docking-dataset/results/medium/rdk-dk-m01-triage-dock/aspirin_docked.pdbqt"
+      },
+      "in": [
+        {
+          "id": "CONDA_ENV",
+          "name": "CONDA_ENV",
+          "dtype": "any",
+          "description": "docking-biostudio — conda environment name",
+          "role": "data",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "RECEPTOR_PDBQT",
+          "name": "RECEPTOR_PDBQT",
+          "dtype": "file",
+          "description": "out/docking/receptor.pdbqt — prepared rigid receptor",
+          "role": "data",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "LIGAND_PDBQT",
+          "name": "LIGAND_PDBQT",
+          "dtype": "file",
+          "description": "out/docking/ligand.pdbqt — prepared ligand",
+          "role": "data",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "BOX_CONFIG",
+          "name": "BOX_CONFIG",
+          "dtype": "dict",
+          "description": "out/docking/box.txt — box config (center_x/size_x lines); overrides CENTER/SIZE",
+          "role": "data",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "CENTER",
+          "name": "CENTER",
+          "dtype": "any",
+          "description": "[15.1, 54.0, 17.1] — box centre (used only when BOX_CONFIG is empty)",
+          "role": "data",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "BOX_SIZE",
+          "name": "BOX_SIZE",
+          "dtype": "int",
+          "description": "[22, 22, 22] — box size in Å (used only when BOX_CONFIG is empty)",
+          "role": "param",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "SCORING_FUNCTION",
+          "name": "SCORING_FUNCTION",
+          "dtype": "any",
+          "description": "vina — vina | vinardo (vinardo often ranks better)",
+          "role": "data",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "EXHAUSTIVENESS",
+          "name": "EXHAUSTIVENESS",
+          "dtype": "int",
+          "description": "8 — search thoroughness; 8 fast / 32+ publication-grade",
+          "role": "param",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "N_POSES",
+          "name": "N_POSES",
+          "dtype": "int",
+          "description": "9 — maximum poses to report",
+          "role": "param",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "ENERGY_RANGE",
+          "name": "ENERGY_RANGE",
+          "dtype": "float",
+          "description": "3.0 — max energy spread (kcal/mol) between best and worst reported pose",
+          "role": "param",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "SEED",
+          "name": "SEED",
+          "dtype": "int",
+          "description": "0 — random seed (0 = auto/random; set a number for reproducible runs)",
+          "role": "param",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "CPU",
+          "name": "CPU",
+          "dtype": "int",
+          "description": "0 — CPU cores (0 = use all available)",
+          "role": "param",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "OUT_PDBQT",
+          "name": "OUT_PDBQT",
+          "dtype": "any",
+          "description": "out/docking/docked.pdbqt — docked poses output file",
+          "role": "sink",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "out": [
+        {
+          "id": "out_pdbqt",
+          "name": "out_pdbqt",
+          "dtype": "any",
+          "description": "out/docking/docked.pdbqt — docked poses (feed to Parse Vina Results / Poses to SDF)",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "results",
+          "name": "results",
+          "dtype": "any",
+          "description": "[{\"pose\": 1, \"affinity\": -13.27, \"rmsd_lb\": 0.0, \"rmsd_ub\": 0.0}] — JSON pose table",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "best_affinity",
+          "name": "best_affinity",
+          "dtype": "any",
+          "description": "-13.27 — best affinity in kcal/mol (more negative = stronger predicted binding)",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "num_poses",
+          "name": "num_poses",
+          "dtype": "int",
+          "description": "9 — poses reported",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "log_file",
+          "name": "log_file",
+          "dtype": "file",
+          "description": "out/docking/docked.log — full Vina log",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "ui": {
+        "output_open": true,
+        "x": 939.8288288288288,
+        "y": 1168.4023789414414
+      },
+      "desc": "Vina-dock triaged aspirin into Mpro",
+      "title": "Vina: Dock Ligand",
+      "origin": "custom:node_9de4eb2e",
+      "language": "bash",
+      "type": "script"
+    },
+    {
+      "id": "in_read_file_path",
+      "kind": "tool",
+      "ref": "sys:data:string",
+      "label": "library.smi",
+      "params": {
+        "value": "${WORKSPACE}/data/rdkit-docking-dataset/inputs/ligands/library.smi"
+      },
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      },
+      "title": "library.smi",
+      "desc": "Input file_path for read",
+      "language": "",
+      "type": "tool"
+    },
+    {
+      "id": "in_qed_smiles",
+      "kind": "tool",
+      "ref": "sys:data:string",
+      "label": "qed smiles",
+      "params": {
+        "value": "CC(=O)Oc1ccccc1C(=O)O"
+      },
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 136
+      },
+      "title": "qed smiles",
+      "desc": "Input smiles for qed",
+      "language": "",
+      "type": "tool"
+    },
+    {
+      "id": "in_pains_smiles",
+      "kind": "tool",
+      "ref": "sys:data:string",
+      "label": "pains smiles",
+      "params": {
+        "value": "CC(=O)Oc1ccccc1C(=O)O"
+      },
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 272
+      },
+      "title": "pains smiles",
+      "desc": "Input smiles for pains",
+      "language": "",
+      "type": "tool"
+    },
+    {
+      "id": "in_preplig_INPUT_FILE",
+      "kind": "tool",
+      "ref": "sys:data:string",
+      "label": "aspirin.sdf",
+      "params": {
+        "value": "${WORKSPACE}/data/docking-dataset/inputs/ligands/aspirin.sdf"
+      },
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 408
+      },
+      "title": "aspirin.sdf",
+      "desc": "Input INPUT_FILE for preplig",
+      "language": "",
+      "type": "tool"
+    },
+    {
+      "id": "in_dock_RECEPTOR_PDBQT",
+      "kind": "tool",
+      "ref": "sys:data:string",
+      "label": "6lu7_protein.pdbqt",
+      "params": {
+        "value": "${WORKSPACE}/data/rdkit-docking-dataset/inputs/receptors/6lu7_protein.pdbqt"
+      },
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 544
+      },
+      "title": "6lu7_protein.pdbqt",
+      "desc": "Input RECEPTOR_PDBQT for dock",
+      "language": "",
+      "type": "tool"
+    },
+    {
+      "id": "in_dock_CENTER",
+      "kind": "tool",
+      "ref": "sys:data:list",
+      "label": "dock CENTER",
+      "params": {
+        "value": [
+          -11.751,
+          14.739,
+          65.402
+        ]
+      },
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "list",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 680
+      },
+      "title": "dock CENTER",
+      "desc": "Input CENTER for dock",
+      "language": "",
+      "type": "tool"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_auto0",
+      "from": "preplig.ligand_pdbqt",
+      "to": "dock.LIGAND_PDBQT"
+    },
+    {
+      "id": "e_auto1",
+      "from": "in_read_file_path.value",
+      "to": "read.file_path"
+    },
+    {
+      "id": "e_auto2",
+      "from": "in_qed_smiles.value",
+      "to": "qed.smiles"
+    },
+    {
+      "id": "e_auto3",
+      "from": "in_pains_smiles.value",
+      "to": "pains.smiles"
+    },
+    {
+      "id": "e_auto4",
+      "from": "in_preplig_INPUT_FILE.value",
+      "to": "preplig.INPUT_FILE"
+    },
+    {
+      "id": "e_auto5",
+      "from": "in_dock_RECEPTOR_PDBQT.value",
+      "to": "dock.RECEPTOR_PDBQT"
+    },
+    {
+      "id": "e_auto6",
+      "from": "in_dock_CENTER.value",
+      "to": "dock.CENTER"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": -71.73684210526312,
+      "y": -62.2265625
+    },
+    "zoom": 0.5311004784688995
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

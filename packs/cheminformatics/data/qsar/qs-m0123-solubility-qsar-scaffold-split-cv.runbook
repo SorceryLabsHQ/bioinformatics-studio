@@ -1,0 +1,577 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a249ba6e9b83d6db",
+  "name": "qs-m0123-solubility-qsar-scaffold-split-cv",
+  "meta": {
+    "created": "2026-12-06T05:01:24.507Z",
+    "modified": "2026-12-06T05:01:24.507Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Input: measured solubility table (SMILES + value)",
+      "id": "in_csv",
+      "params": {
+        "value": "${WORKSPACE}/data/rdkit-dataset/inputs/hit_series_valid.csv"
+      },
+      "ref": "sys:data:string",
+      "title": "hit_series.csv",
+      "kind": "tool",
+      "label": "hit_series.csv",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Read the measured compound table (row-count sanity check)",
+      "id": "read",
+      "ref": "custom:node_0fbab288",
+      "title": "Read Molecule File",
+      "kind": "script",
+      "label": "Read Molecule File",
+      "origin": "custom:node_0fbab288",
+      "language": "python",
+      "in": [
+        {
+          "id": "file_path",
+          "name": "file_path",
+          "dtype": "file",
+          "description": "Path to an .sdf/.sd, .smi, .csv or .tsv molecule file",
+          "role": "data"
+        },
+        {
+          "id": "smiles_column",
+          "name": "smiles_column",
+          "dtype": "string",
+          "description": "Header name of the SMILES column (CSV/TSV inputs)",
+          "role": "param"
+        },
+        {
+          "id": "name_column",
+          "name": "name_column",
+          "dtype": "string",
+          "description": "Header name of the name column (optional)",
+          "role": "param"
+        },
+        {
+          "id": "delimiter",
+          "name": "delimiter",
+          "dtype": "string",
+          "description": "Column delimiter override (e.g. ',' or tab); auto-detected from extension when empty",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "records",
+          "name": "records",
+          "dtype": "list",
+          "description": "List of record dicts: smiles + all properties from the file"
+        },
+        {
+          "id": "smiles_list",
+          "name": "smiles_list",
+          "dtype": "list",
+          "description": "Canonical SMILES for every record"
+        },
+        {
+          "id": "num_records",
+          "name": "num_records",
+          "dtype": "int",
+          "description": "Number of molecules read"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def read_molecule_file(file_path=\"\", smiles_column=\"smiles\", name_column=\"\", delimiter=\"\"):\n    import os\n    import csv\n    from rdkit import Chem\n\n    ext = os.path.splitext(file_path)[1].lower()\n    records = []\n\n    if ext in (\".sdf\", \".sd\"):\n        for mol in Chem.SDMolSupplier(file_path):\n            if mol is None:\n                continue\n            rec = mol.GetPropsAsDict()\n            rec[\"smiles\"] = Chem.MolToSmiles(mol)\n            rec[\"molblock\"] = Chem.MolToMolBlock(mol)\n            records.append(rec)\n    else:\n        with open(file_path, newline=\"\") as f:\n            lines = [ln for ln in f.read().splitlines() if ln.strip()]\n        if lines:\n            delim = delimiter\n            if not delim:\n                delim = \"\\t\" if ext == \".tsv\" else (\",\" if ext == \".csv\" else \" \")\n            if delim == \"\\\\t\":\n                delim = \"\\t\"\n            rows = list(csv.reader(lines, delimiter=delim))\n            header = None\n            if rows and smiles_column in [c.strip() for c in rows[0]]:\n                header = [c.strip() for c in rows[0]]\n                rows = rows[1:]\n            for row in rows:\n                if not row:\n                    continue\n                rec = {}\n                if header:\n                    rec = {header[i]: row[i] for i in range(min(len(header), len(row)))}\n                    smi = rec.get(smiles_column, row[0])\n                else:\n                    smi = row[0].strip()\n                    if len(row) > 1:\n                        rec[\"name\"] = row[1].strip()\n                mol = Chem.MolFromSmiles(smi)\n                if mol is None:\n                    continue\n                rec[\"smiles\"] = Chem.MolToSmiles(mol)\n                records.append(rec)\n\n    result = {\n        \"records\": records,\n        \"smiles_list\": [r[\"smiles\"] for r in records],\n        \"num_records\": len(records),\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "read_molecule_file"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Compute RDKit descriptors for the training set",
+      "id": "build",
+      "params": {
+        "code": "def qsar_descriptors(smiles=\"\", smiles_column=\"smiles\"):\n    import os\n    import pandas as pd\n    from rdkit import Chem\n    from rdkit.Chem import Descriptors, QED\n\n    def _smiles_list(s, col):\n        s = str(s).strip()\n        if os.path.isfile(s):\n            t = pd.read_csv(s, sep=None, engine=\"python\")\n            if col not in t.columns:\n                raise ValueError(f\"column '{col}' not in {s}; have {list(t.columns)}\")\n            return [str(x) for x in t[col].tolist()]\n        return [x.strip() for x in s.replace(\"\\n\", \",\").split(\",\") if x.strip()]\n\n    rows = []\n    bad = 0\n    for smi in _smiles_list(smiles, smiles_column):\n        mol = Chem.MolFromSmiles(smi)\n        if mol is None:\n            bad += 1\n            continue\n        rows.append({\n            \"smiles\": smi,\n            \"MW\": Descriptors.MolWt(mol),\n            \"LogP\": Descriptors.MolLogP(mol),\n            \"TPSA\": Descriptors.TPSA(mol),\n            \"HBD\": Descriptors.NumHDonors(mol),\n            \"HBA\": Descriptors.NumHAcceptors(mol),\n            \"RotB\": Descriptors.NumRotatableBonds(mol),\n            \"AromRings\": Descriptors.NumAromaticRings(mol),\n            \"Fsp3\": Descriptors.FractionCSP3(mol),\n            \"Charge\": Chem.GetFormalCharge(mol),\n            \"QED\": QED.qed(mol),\n        })\n    if not rows:\n        raise ValueError(\"No valid SMILES could be parsed\")\n\n    df = pd.DataFrame(rows)\n    result = {\"df\": df, \"num_molecules\": len(df), \"num_invalid\": bad}\n    import json as _json\n    print(_json.dumps({k: (f\"{v.shape[0]}x{v.shape[1]}\" if k == \"df\" else v) for k, v in result.items()}, indent=2, default=str))\n    return result",
+        "function_name": "qsar_descriptors",
+        "smiles_column": "smiles"
+      },
+      "ref": "custom:node_8dfa2437",
+      "title": "QSAR: Build Descriptors",
+      "kind": "script",
+      "label": "QSAR: Build Descriptors",
+      "origin": "custom:node_8dfa2437",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES list \u2014 comma/newline-separated string, or a path to a CSV/TSV file",
+          "role": "param"
+        },
+        {
+          "id": "smiles_column",
+          "name": "smiles_column",
+          "dtype": "string",
+          "description": "Column containing SMILES when smiles is a file path",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "df",
+          "name": "df",
+          "dtype": "table",
+          "description": "Descriptor table, one row per molecule"
+        },
+        {
+          "id": "num_molecules",
+          "name": "num_molecules",
+          "dtype": "int",
+          "description": "Molecules successfully parsed"
+        },
+        {
+          "id": "num_invalid",
+          "name": "num_invalid",
+          "dtype": "int",
+          "description": "SMILES that failed to parse"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 216
+      }
+    },
+    {
+      "desc": "Scaffold-split the solubility series for leakage-free validation",
+      "id": "split",
+      "params": {
+        "code": "def qsar_scaffold_split(input_csv='', smiles_column='smiles', train_frac=0.7, valid_frac=0.1, test_frac=0.2, seed=0, out_split='scaffold_split.csv', out_report='scaffold_split_report.json'):\n    import os as _os\n    if any(_os.path.isabs(str(x)) for x in (out_split,out_report,)): raise ValueError(\"out_* paths must be relative to SORCERY_WORK_DIR\")\n    import os,json,hashlib\n    import pandas as pd\n    from rdkit import Chem\n    from rdkit.Chem.Scaffolds import MurckoScaffold\n    if not input_csv or not os.path.isfile(input_csv): raise ValueError(f'input_csv is required and must exist: {input_csv}')\n    vals=[float(train_frac),float(valid_frac),float(test_frac)]\n    if min(vals)<0 or abs(sum(vals)-1.0)>1e-6: raise ValueError('train_frac, valid_frac, and test_frac must be nonnegative and sum to 1')\n    df=pd.read_csv(input_csv)\n    if 'scaffold' in df.columns: df=df.drop(columns=['scaffold'])\n    if smiles_column not in df.columns: raise ValueError(f'{smiles_column} not found in input_csv')\n    scaffolds=[]; invalid=[]\n    for i,s in enumerate(df[smiles_column].astype(str)):\n        mol=Chem.MolFromSmiles(s)\n        if mol is None: invalid.append((i,s)); scaffolds.append('')\n        else: scaffolds.append(MurckoScaffold.MurckoScaffoldSmiles(mol=mol,includeChirality=False) or 'acyclic_or_empty')\n    if invalid: raise ValueError('invalid SMILES at rows '+','.join(str(i+2) for i,_ in invalid[:10]))\n    df['_scaffold']=scaffolds\n    groups=[]\n    for sc,sub in df.groupby('_scaffold'):\n        h=int(hashlib.sha256((sc+str(int(seed))).encode()).hexdigest()[:8],16)\n        groups.append((sc,len(sub),h,list(sub.index)))\n    groups.sort(key=lambda x:(-x[1],x[2]))\n    labels=['train','valid','test']; frac=dict(zip(labels,vals)); counts={x:0 for x in labels}; assign={}\n    n=len(df)\n    for sc,size,h,inds in groups:\n        deficits={lab:frac[lab]*n-counts[lab] for lab in labels}\n        lab=max(labels,key=lambda x:(deficits[x],-labels.index(x)))\n        assign[sc]=lab; counts[lab]+=size\n    df['split']=df['_scaffold'].map(assign)\n    overlap={f'{pair[0]}-{pair[1]}':len(set(df[df.split==pair[0]]._scaffold)&set(df[df.split==pair[1]]._scaffold)) for pair in [('train','valid'),('train','test'),('valid','test')]}\n    work=os.environ.get('SORCERY_WORK_DIR','.')\n    sp=os.path.join(work,out_split); rp=os.path.join(work,out_report)\n    df.rename(columns={'_scaffold':'scaffold'}).to_csv(sp,index=False)\n    report={'n_rows':int(len(df)),'n_scaffolds':int(df._scaffold.nunique()),'split_counts':{k:int((df.split==k).sum()) for k in labels},'scaffold_overlap_counts':overlap,'fractions':frac,'leakage_check':'pass' if sum(overlap.values())==0 else 'fail'}\n    with open(rp,'w') as f: json.dump(report,f,indent=2)\n    if sum(overlap.values())!=0: raise RuntimeError('internal scaffold split error: scaffold overlap detected')\n    return {'split_table':sp,'report':rp,'n_scaffolds':int(df._scaffold.nunique()),'leakage_check':'pass'}\n",
+        "function_name": "qsar_scaffold_split",
+        "out_report": "split_report.json",
+        "out_split": "split.csv",
+        "seed": 42,
+        "smiles_column": "smiles",
+        "test_frac": 0.2,
+        "train_frac": 0.8,
+        "valid_frac": 0
+      },
+      "ref": "custom:node_qx0001",
+      "title": "QSAR X: Scaffold Split",
+      "kind": "script",
+      "label": "QSAR X: Scaffold Split",
+      "origin": "custom:node_qx0001",
+      "language": "python",
+      "in": [
+        {
+          "id": "input_csv",
+          "name": "input_csv",
+          "dtype": "file",
+          "description": "CSV containing SMILES and target columns",
+          "role": "data"
+        },
+        {
+          "id": "smiles_column",
+          "name": "smiles_column",
+          "dtype": "string",
+          "description": "SMILES column",
+          "role": "param"
+        },
+        {
+          "id": "train_frac",
+          "name": "train_frac",
+          "dtype": "float",
+          "description": "target train fraction",
+          "role": "param"
+        },
+        {
+          "id": "valid_frac",
+          "name": "valid_frac",
+          "dtype": "float",
+          "description": "target validation fraction",
+          "role": "param"
+        },
+        {
+          "id": "test_frac",
+          "name": "test_frac",
+          "dtype": "float",
+          "description": "target test fraction",
+          "role": "param"
+        },
+        {
+          "id": "seed",
+          "name": "seed",
+          "dtype": "int",
+          "description": "deterministic scaffold tie-break seed",
+          "role": "param"
+        },
+        {
+          "id": "out_split",
+          "name": "out_split",
+          "dtype": "file",
+          "description": "split CSV output",
+          "role": "sink"
+        },
+        {
+          "id": "out_report",
+          "name": "out_report",
+          "dtype": "file",
+          "description": "split report JSON",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "split_table",
+          "name": "split_table",
+          "dtype": "table",
+          "description": "input rows plus split column CSV"
+        },
+        {
+          "id": "report",
+          "name": "report",
+          "dtype": "file",
+          "description": "split report JSON"
+        },
+        {
+          "id": "n_scaffolds",
+          "name": "n_scaffolds",
+          "dtype": "int",
+          "description": "unique scaffold count"
+        },
+        {
+          "id": "leakage_check",
+          "name": "leakage_check",
+          "dtype": "string",
+          "description": "pass when no scaffold overlap"
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 432
+      }
+    },
+    {
+      "desc": "Train RandomForest solubility QSAR on Morgan fingerprints",
+      "id": "train",
+      "params": {
+        "code": "def qsar_train(csv_path=\"\", smiles_column=\"smiles\", target_column=\"target\", model_type=\"rf\", task=\"regression\", fp_radius=2, fp_bits=2048, test_size=0.2, output_pickle=\"data/qsar/model.pkl\"):\n    import os, pickle\n    import numpy as np\n    import pandas as pd\n    from rdkit import Chem\n    from rdkit.Chem import rdFingerprintGenerator\n    from sklearn.ensemble import RandomForestRegressor, RandomForestClassifier, GradientBoostingRegressor, GradientBoostingClassifier\n    from sklearn.svm import SVR, SVC\n    from sklearn.model_selection import train_test_split\n    from sklearn.metrics import mean_squared_error, mean_absolute_error, r2_score, accuracy_score, f1_score, roc_auc_score\n\n    if not csv_path or not os.path.isfile(csv_path):\n        raise ValueError(f\"csv_path is not a file: {csv_path}\")\n    t = pd.read_csv(csv_path, sep=None, engine=\"python\")\n    for c in (smiles_column, target_column):\n        if c not in t.columns:\n            raise ValueError(f\"column '{c}' not in {csv_path}; have {list(t.columns)}\")\n\n    gen = rdFingerprintGenerator.GetMorganGenerator(radius=int(fp_radius), fpSize=int(fp_bits))\n    X, y, fps, kept = [], [], [], []\n    bad = 0\n    for smi, tgt in zip(t[smiles_column], t[target_column]):\n        mol = Chem.MolFromSmiles(str(smi))\n        if mol is None or pd.isna(tgt):\n            bad += 1\n            continue\n        fp = gen.GetFingerprint(mol)\n        X.append(np.array(fp)); y.append(tgt); fps.append(fp); kept.append(smi)\n    if len(X) < 10:\n        raise ValueError(f\"Only {len(X)} usable rows \u2014 need at least 10 (skipped {bad})\")\n    X = np.array(X); y = np.array(y)\n\n    mt = str(model_type).lower()\n    is_clf = str(task).lower() == \"classification\"\n    if is_clf:\n        model = {\"rf\": RandomForestClassifier, \"gbm\": GradientBoostingClassifier, \"svm\": SVC}.get(mt)\n        model = model(n_estimators=200, random_state=0) if mt in (\"rf\", \"gbm\") else SVC(probability=True, random_state=0)\n    else:\n        model = RandomForestRegressor(n_estimators=300, random_state=0) if mt == \"rf\" else (GradientBoostingRegressor(random_state=0) if mt == \"gbm\" else SVR())\n\n    Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=float(test_size), random_state=0)\n    model.fit(Xtr, ytr)\n    pred = model.predict(Xte)\n\n    if is_clf:\n        metrics = {\"accuracy\": float(accuracy_score(yte, pred)), \"f1\": float(f1_score(yte, pred, average=\"weighted\"))}\n        try:\n            metrics[\"roc_auc\"] = float(roc_auc_score(yte, model.predict_proba(Xte)[:, 1] if len(set(y)) == 2 else model.predict_proba(Xte), multi_class=\"ovr\"))\n        except Exception:\n            pass\n    else:\n        metrics = {\"r2\": float(r2_score(yte, pred)), \"rmse\": float(np.sqrt(mean_squared_error(yte, pred))), \"mae\": float(mean_absolute_error(yte, pred))}\n    metrics[\"skipped_rows\"] = bad\n\n    os.makedirs(os.path.dirname(os.path.abspath(output_pickle)) or \".\", exist_ok=True)\n    with open(output_pickle, \"wb\") as f:\n        pickle.dump({\"model\": model, \"train_fps\": fps, \"train_smiles\": kept, \"task\": task, \"fp_radius\": int(fp_radius), \"fp_bits\": int(fp_bits), \"target\": target_column}, f)\n\n    result = {\"model_pickle\": os.path.abspath(output_pickle), \"metrics\": metrics, \"num_train\": len(Xtr), \"num_test\": len(Xte)}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "qsar_train",
+        "csv_path": "${WORKSPACE}/data/rdkit-dataset/inputs/hit_series_valid.csv",
+        "model_type": "rf",
+        "output_pickle": "${WORKSPACE}/data/qsar-results/qs-m0123/model.pkl",
+        "smiles_column": "smiles",
+        "target_column": "activity",
+        "task": "regression",
+        "test_size": 0.2
+      },
+      "ref": "custom:node_a34bfe4c",
+      "title": "QSAR: Train Model",
+      "kind": "script",
+      "label": "QSAR: Train Model",
+      "origin": "custom:node_a34bfe4c",
+      "language": "python",
+      "in": [
+        {
+          "id": "csv_path",
+          "name": "csv_path",
+          "dtype": "file",
+          "description": "CSV/TSV with a SMILES column and a numeric/binary target column",
+          "role": "sink"
+        },
+        {
+          "id": "smiles_column",
+          "name": "smiles_column",
+          "dtype": "string",
+          "description": "Name of the SMILES column",
+          "role": "param"
+        },
+        {
+          "id": "target_column",
+          "name": "target_column",
+          "dtype": "string",
+          "description": "Name of the property/activity column to predict",
+          "role": "param"
+        },
+        {
+          "id": "model_type",
+          "name": "model_type",
+          "dtype": "string",
+          "description": "rf | gbm | svm \u2014 RandomForest, GradientBoosting, or Support Vector Machine",
+          "role": "param"
+        },
+        {
+          "id": "task",
+          "name": "task",
+          "dtype": "string",
+          "description": "regression | classification",
+          "role": "param"
+        },
+        {
+          "id": "fp_radius",
+          "name": "fp_radius",
+          "dtype": "int",
+          "description": "Morgan fingerprint radius",
+          "role": "param"
+        },
+        {
+          "id": "fp_bits",
+          "name": "fp_bits",
+          "dtype": "int",
+          "description": "Fingerprint size in bits",
+          "role": "param"
+        },
+        {
+          "id": "test_size",
+          "name": "test_size",
+          "dtype": "float",
+          "description": "Fraction held out for evaluation, e.g. 0.2",
+          "role": "param"
+        },
+        {
+          "id": "output_pickle",
+          "name": "output_pickle",
+          "dtype": "string",
+          "description": "",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "model_pickle",
+          "name": "model_pickle",
+          "dtype": "file",
+          "description": "Pickled {model, fingerprints, metadata} \u2014 feed to Predict / Importance / Applicability nodes"
+        },
+        {
+          "id": "metrics",
+          "name": "metrics",
+          "dtype": "dict",
+          "description": "Held-out metrics (R\u00b2/RMSE/MAE or accuracy/F1/ROC-AUC)"
+        },
+        {
+          "id": "num_train",
+          "name": "num_train",
+          "dtype": "int",
+          "description": "Training-set size"
+        },
+        {
+          "id": "num_test",
+          "name": "num_test",
+          "dtype": "int",
+          "description": "Test-set size"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 138
+      }
+    },
+    {
+      "desc": "5-fold scaffold-grouped cross-validation of the solubility recipe",
+      "id": "xval",
+      "params": {
+        "code": "def qsar_cross_validate(input_csv='', smiles_column='smiles', target_column='y', group_column='scaffold', task='regression', n_splits=5, fp_radius=2, fp_bits=2048, seed=0, out_metrics='cv_metrics.csv', out_report='cv_report.json'):\n    import os as _os\n    if any(_os.path.isabs(str(x)) for x in (out_metrics,out_report,)): raise ValueError(\"out_* paths must be relative to SORCERY_WORK_DIR\")\n    import os,json\n    import numpy as np\n    import pandas as pd\n    from rdkit import Chem,DataStructs\n    from rdkit.Chem import AllChem\n    from rdkit.Chem.Scaffolds import MurckoScaffold\n    from sklearn.ensemble import RandomForestClassifier,RandomForestRegressor\n    from sklearn.model_selection import GroupKFold\n    from sklearn.metrics import mean_absolute_error,r2_score,accuracy_score,f1_score,roc_auc_score\n    if not input_csv or not os.path.isfile(input_csv): raise ValueError(f'input_csv is required and must exist: {input_csv}')\n    if str(task) not in ('regression','classification'): raise ValueError(\"task must be 'regression' or 'classification'\")\n    if int(n_splits)<2 or int(fp_bits)<64 or int(fp_radius)<1: raise ValueError('n_splits must be >=2, fp_bits >=64, fp_radius >=1')\n    df=pd.read_csv(input_csv)\n    for c in [smiles_column,target_column]:\n        if c not in df.columns: raise ValueError(f'required column missing: {c}')\n    df=df.dropna(subset=[smiles_column,target_column]).reset_index(drop=True)\n    if len(df)<int(n_splits): raise ValueError('not enough rows for requested n_splits')\n    mols=[]; fps=[]; bad=[]\n    for i,s in enumerate(df[smiles_column].astype(str)):\n        mol=Chem.MolFromSmiles(s)\n        if mol is None: bad.append(i); continue\n        arr=np.zeros((int(fp_bits),),dtype=np.uint8)\n        DataStructs.ConvertToNumpyArray(AllChem.GetMorganFingerprintAsBitVect(mol,int(fp_radius),nBits=int(fp_bits)),arr)\n        mols.append(mol); fps.append(arr)\n    if bad: raise ValueError('invalid SMILES at rows '+','.join(str(i+2) for i in bad[:10]))\n    if group_column in df.columns: groups=df[group_column].astype(str).values\n    else: groups=np.array([MurckoScaffold.MurckoScaffoldSmiles(mol=m,includeChirality=False) or 'acyclic_or_empty' for m in mols])\n    ug=len(set(groups))\n    if ug<int(n_splits): raise ValueError(f'only {ug} unique groups; cannot perform {n_splits}-fold grouped CV without leakage')\n    X=np.asarray(fps,dtype=np.uint8)\n    y=pd.to_numeric(df[target_column],errors='coerce').values\n    if np.isnan(y).any(): raise ValueError('target_column contains nonnumeric or missing values')\n    if task=='classification':\n        classes=np.unique(y)\n        if len(classes)!=2: raise ValueError('classification requires exactly two distinct numeric classes')\n    gkf=GroupKFold(n_splits=int(n_splits)); rows=[]\n    for fold,(tr,te) in enumerate(gkf.split(X,y,groups),start=1):\n        if len(set(groups[tr])&set(groups[te])): raise RuntimeError('internal group leakage detected')\n        if task=='regression':\n            model=RandomForestRegressor(n_estimators=100,random_state=int(seed),n_jobs=1)\n            model.fit(X[tr],y[tr]); pred=model.predict(X[te])\n            row={'fold':fold,'n_train':len(tr),'n_test':len(te),'mae':float(mean_absolute_error(y[te],pred)),'r2':float(r2_score(y[te],pred)) if len(te)>1 else np.nan,'pearson':float(np.corrcoef(y[te],pred)[0,1]) if len(te)>1 and np.std(pred)>0 else np.nan}\n        else:\n            model=RandomForestClassifier(n_estimators=100,random_state=int(seed),n_jobs=1)\n            model.fit(X[tr],y[tr]); pred=model.predict(X[te]); prob=model.predict_proba(X[te])[:,1]\n            row={'fold':fold,'n_train':len(tr),'n_test':len(te),'accuracy':float(accuracy_score(y[te],pred)),'f1':float(f1_score(y[te],pred)),'roc_auc':float(roc_auc_score(y[te],prob)) if len(np.unique(y[te]))==2 else np.nan}\n        rows.append(row)\n    met=pd.DataFrame(rows)\n    work=os.environ.get('SORCERY_WORK_DIR','.')\n    mp=os.path.join(work,out_metrics); rp=os.path.join(work,out_report); met.to_csv(mp,index=False)\n    metric_cols=[c for c in met.columns if c not in ('fold','n_train','n_test')]\n    summary={c:{'mean':float(pd.to_numeric(met[c],errors='coerce').mean()),'std':float(pd.to_numeric(met[c],errors='coerce').std(ddof=0))} for c in metric_cols}\n    report={'task':task,'n_rows':int(len(df)),'n_groups':int(ug),'n_splits':int(n_splits),'fp_radius':int(fp_radius),'fp_bits':int(fp_bits),'metrics':summary,'note':'grouped CV is leakage-controlled but still a baseline estimate; inspect variance and applicability domain before trusting predictions'}\n    with open(rp,'w') as f: json.dump(report,f,indent=2)\n    return {'metrics_table':mp,'report':rp,'n_groups':int(ug),'n_splits':int(n_splits)}\n",
+        "function_name": "qsar_cross_validate",
+        "fp_bits": 2048,
+        "fp_radius": 2,
+        "n_splits": 5,
+        "out_metrics": "cv_metrics.csv",
+        "out_report": "cv_report.json",
+        "seed": 42,
+        "smiles_column": "smiles",
+        "target_column": "activity",
+        "task": "regression",
+        "input_csv": "${WORKSPACE}/data/rdkit-dataset/inputs/hit_series_valid.csv"
+      },
+      "ref": "custom:node_qx0003",
+      "title": "QSAR X: Cross-Validate",
+      "kind": "script",
+      "label": "QSAR X: Cross-Validate",
+      "origin": "custom:node_qx0003",
+      "language": "python",
+      "in": [
+        {
+          "id": "input_csv",
+          "name": "input_csv",
+          "dtype": "file",
+          "description": "CSV with SMILES, target, and optional scaffold/group column",
+          "role": "data"
+        },
+        {
+          "id": "smiles_column",
+          "name": "smiles_column",
+          "dtype": "string",
+          "description": "SMILES column",
+          "role": "param"
+        },
+        {
+          "id": "target_column",
+          "name": "target_column",
+          "dtype": "string",
+          "description": "numeric target column",
+          "role": "param"
+        },
+        {
+          "id": "group_column",
+          "name": "group_column",
+          "dtype": "string",
+          "description": "group column; missing means derive Murcko scaffolds",
+          "role": "param"
+        },
+        {
+          "id": "task",
+          "name": "task",
+          "dtype": "string",
+          "description": "regression or classification",
+          "role": "param"
+        },
+        {
+          "id": "n_splits",
+          "name": "n_splits",
+          "dtype": "int",
+          "description": "number of GroupKFold splits",
+          "role": "param"
+        },
+        {
+          "id": "fp_radius",
+          "name": "fp_radius",
+          "dtype": "int",
+          "description": "Morgan fingerprint radius",
+          "role": "param"
+        },
+        {
+          "id": "fp_bits",
+          "name": "fp_bits",
+          "dtype": "int",
+          "description": "Morgan fingerprint bit count",
+          "role": "param"
+        },
+        {
+          "id": "seed",
+          "name": "seed",
+          "dtype": "int",
+          "description": "random forest seed",
+          "role": "param"
+        },
+        {
+          "id": "out_metrics",
+          "name": "out_metrics",
+          "dtype": "file",
+          "description": "per-fold metrics CSV",
+          "role": "sink"
+        },
+        {
+          "id": "out_report",
+          "name": "out_report",
+          "dtype": "file",
+          "description": "CV summary JSON",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "metrics_table",
+          "name": "metrics_table",
+          "dtype": "table",
+          "description": "per-fold metrics CSV"
+        },
+        {
+          "id": "report",
+          "name": "report",
+          "dtype": "file",
+          "description": "CV summary JSON"
+        },
+        {
+          "id": "n_groups",
+          "name": "n_groups",
+          "dtype": "int",
+          "description": "unique group count"
+        },
+        {
+          "id": "n_splits",
+          "name": "n_splits",
+          "dtype": "int",
+          "description": "fold count"
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 752
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "in_csv.value",
+      "to": "read.file_path"
+    },
+    {
+      "from": "in_csv.value",
+      "to": "build.smiles"
+    },
+    {
+      "from": "in_csv.value",
+      "to": "split.input_csv"
+    },
+    {
+      "from": "in_csv.value",
+      "to": "xval.input_csv"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

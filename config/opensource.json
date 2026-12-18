@@ -1,0 +1,75 @@
+{
+  "_comment": "Sorcery Studio — open-source / self-hosted default config. All telemetry, chat capture, cloud sync, RUNE uploads, PostHog, and auto-update switches are OFF by default. Point SORCERY_CONFIG at this file (or copy to ~/.sorcery/config.json). SORCERY_* environment variables always override these values. Never put secrets here.",
+  "env": "local",
+  "auth_mode": "firebase",
+  "firebase": {
+    "project_id": "",
+    "storage_bucket": "",
+    "functions_url": ""
+  },
+  "labs_url": "",
+  "features": {
+    "ollama": true,
+    "vllm": true,
+    "gateway": false,
+    "rune": false,
+    "rune_telemetry": false,
+    "chat_capture": false,
+    "chat_capture_local": false,
+    "knowledge_graph_sync": false,
+    "labs_agent_mirror": false,
+    "auto_update": false
+  },
+  "endpoints": {
+    "hub_url": "http://127.0.0.1:8091",
+    "hub_local_url": null,
+    "hub_ingest_url": null,
+    "hub_ingest_key": null,
+    "labs_public_url": null,
+    "labs_api_url": null,
+    "relay_url": null,
+    "relay_public_url": null,
+    "gateway_url": null,
+    "rune_url": null,
+    "ollama_url": "http://127.0.0.1:11434",
+    "vllm_url": "http://127.0.0.1:8000",
+    "zai_base_url": "https://api.z.ai/api/paas/v4",
+    "web_search_url": "https://duckduckgo.com/html/?q={q}",
+    "pypi_url": "https://pypi.org",
+    "cors_origins": "http://localhost:5173",
+    "studio_port": 8899
+  },
+  "terminal": {
+    "allow_unbound": false
+  },
+  "security": {
+    "allowed_hosts": []
+  },
+  "agent": {
+    "hosted_models": []
+  },
+  "frontend": {
+    "firebase": {
+      "api_key": "",
+      "auth_domain": "",
+      "project_id": "",
+      "app_id": "",
+      "auth_emulator_host": null
+    },
+    "labs_url": "",
+    "posthog": {
+      "key": null,
+      "host": null,
+      "record": false,
+      "disable_session_recording": true,
+      "autocapture": false,
+      "capture_dead_clicks": false,
+      "rageclick": false,
+      "capture_exceptions": false,
+      "capture_pageview": false,
+      "person_profiles": "identified_only",
+      "persistence": "localStorage+cookie",
+      "opt_out_capturing_by_default": true
+    }
+  }
+}

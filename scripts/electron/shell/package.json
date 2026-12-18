@@ -1,0 +1,139 @@
+{
+  "name": "sorcery-studio-desktop",
+  "version": "__STUDIO_VERSION__",
+  "description": "Sorcery Studio - bioinformatics-native IDE",
+  "main": "main.js",
+  "author": "Sorcery Studio",
+  "homepage": "https://github.com/SorceryLabsHQ/Bioinformatics-Studio",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "build:mac": "electron-builder --mac",
+    "build:linux": "electron-builder --linux",
+    "build:win": "electron-builder --win"
+  },
+  "build": {
+    "appId": "dev.sorcery.studio",
+    "productName": "Sorcery Studio",
+    "artifactName": "${productName}-${version}-${arch}.${ext}",
+    "afterPack": "fuses.js",
+    "mac": {
+      "icon": "build/icon.png",
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "artifactName": "${productName}-${version}-${arch}.${ext}",
+      "category": "public.app-category.developer-tools",
+      "hardenedRuntime": true,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "signIgnore": [
+        "\\.gz$",
+        "\\.npy$",
+        "\\.npz$",
+        "\\.zip$",
+        "\\.whl$",
+        "\\.tar$",
+        "\\.tgz$",
+        "\\.bz2$",
+        "\\.xz$",
+        "\\.zst$",
+        "\\.png$",
+        "\\.jpe?g$",
+        "\\.gif$",
+        "\\.webp$",
+        "\\.ico$",
+        "\\.icns$",
+        "\\.woff2?$",
+        "\\.ttf$",
+        "\\.otf$",
+        "\\.wasm$",
+        "\\.DS_Store$"
+      ]
+    },
+    "linux": {
+      "icon": "build/icons",
+      "target": [
+        "AppImage",
+        "deb",
+        "tar.gz"
+      ],
+      "artifactName": "${productName}-${version}-${arch}.${ext}",
+      "category": "Development",
+      "executableName": "sorcery-studio",
+      "maintainer": "Sorcery Studio",
+      "vendor": "Sorcery Studio",
+      "synopsis": "Bioinformatics-native IDE",
+      "desktop": {
+        "Name": "Sorcery Studio",
+        "Comment": "Bioinformatics-native IDE",
+        "Terminal": "false",
+        "StartupWMClass": "sorcery-studio-desktop"
+      }
+    },
+    "deb": {
+      "depends": [
+        "libgtk-3-0",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils"
+      ]
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "zip"
+      ],
+      "artifactName": "${productName}-${version}-${arch}.${ext}",
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "Sorcery Studio",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
+      "artifactName": "${productName}-Setup-${version}-${arch}.${ext}"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "icon.png",
+      "updater.js",
+      "deeplink.js",
+      "EULA.txt",
+      "THIRD_PARTY_NOTICES.txt"
+    ],
+    "protocols": [
+      {
+        "name": "sorcery",
+        "schemes": [
+          "sorcery"
+        ]
+      }
+    ],
+    "extraResources": [
+      {
+        "from": "backend",
+        "to": "backend",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "directories": {
+      "buildResources": "build"
+    }
+  },
+  "devDependencies": {
+    "@electron/fuses": "^1.8.0",
+    "electron": "^33.4.11",
+    "electron-builder": "^25.0.0"
+  }
+}

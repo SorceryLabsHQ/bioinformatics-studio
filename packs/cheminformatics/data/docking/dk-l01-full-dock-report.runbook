@@ -1,0 +1,545 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a24401d618ff73c1",
+  "name": "dk-l01-full-dock-report",
+  "meta": {
+    "created": "2026-12-05T02:21:40.760Z",
+    "modified": "2026-12-16T03:53:24.902Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "id": "preplig",
+      "kind": "script",
+      "ref": "custom:node_0492f960",
+      "label": "Docking: Prepare Ligand",
+      "params": {
+        "code": "#!/bin/bash\nset -euo pipefail\n\n# Input variables (will become input handles)\nCONDA_ENV=\"${CONDA_ENV:-docking-biostudio}\"\nINPUT_FILE=\"\"\nOUTPUT_PDBQT=\"out/docking/ligand.pdbqt\"\n\n# Activate conda environment\nif command -v conda &>/dev/null; then\n    set +u\n    eval \"$(conda shell.bash hook)\"\n    conda activate \"$CONDA_ENV\"\n    set -u\n    echo \"Activated conda env: $CONDA_ENV\"\nelse\n    echo \"Conda not found - running in current environment\"\nfi\n\nif [ ! -f \"$INPUT_FILE\" ]; then\n    echo \"ERROR: ligand file not found: $INPUT_FILE\" >&2\n    exit 1\nfi\nmkdir -p \"$(dirname \"$OUTPUT_PDBQT\")\"\n\next=\"${INPUT_FILE##*.}\"\nif [ \"$ext\" = \"pdbqt\" ]; then\n    cp \"$INPUT_FILE\" \"$OUTPUT_PDBQT\"\n    echo \"Input already PDBQT - copied to $OUTPUT_PDBQT\"\nelse\n    mk_prepare_ligand.py -i \"$INPUT_FILE\" -o \"$OUTPUT_PDBQT\"\nfi\n\nif [ ! -s \"$OUTPUT_PDBQT\" ]; then\n    echo \"ERROR: ligand PDBQT was not produced\" >&2\n    exit 1\nfi\necho \"__BASH_OUTPUT__ ligand_pdbqt=$(realpath \"$OUTPUT_PDBQT\")\"\n",
+        "function_name": "docking_prepare_ligand",
+        "CONDA_ENV": "docking-biostudio",
+        "OUTPUT_PDBQT": "${WORKSPACE}/data/docking-dataset/results/long/dk-l01-full-dock-report/naproxen.pdbqt"
+      },
+      "in": [
+        {
+          "id": "CONDA_ENV",
+          "name": "CONDA_ENV",
+          "dtype": "any",
+          "description": "docking-biostudio — conda environment name",
+          "role": "data",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "INPUT_FILE",
+          "name": "INPUT_FILE",
+          "dtype": "file",
+          "description": "out/rdkit/ligand.sdf — 3D ligand file (sdf/mol/mol2, or pdbqt to pass through)",
+          "role": "data",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "OUTPUT_PDBQT",
+          "name": "OUTPUT_PDBQT",
+          "dtype": "any",
+          "description": "out/docking/ligand.pdbqt — output PDBQT path",
+          "role": "sink",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "out": [
+        {
+          "id": "ligand_pdbqt",
+          "name": "ligand_pdbqt",
+          "dtype": "any",
+          "description": "out/docking/ligand.pdbqt — prepared ligand, feed to Vina Docking",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "ui": {
+        "output_open": true,
+        "x": 316,
+        "y": 0
+      },
+      "desc": "Prepare naproxen ligand SDF to PDBQT",
+      "title": "Docking: Prepare Ligand",
+      "origin": "custom:node_0492f960",
+      "language": "bash",
+      "type": "script"
+    },
+    {
+      "id": "dock",
+      "kind": "script",
+      "ref": "custom:node_9de4eb2e",
+      "label": "Vina: Dock Ligand",
+      "params": {
+        "code": "#!/bin/bash\nset -euo pipefail\n\n# Input variables (will become input handles)\nCONDA_ENV=\"${CONDA_ENV:-docking-biostudio}\"\nRECEPTOR_PDBQT=\"\"\nLIGAND_PDBQT=\"\"\nBOX_CONFIG=\"\"\nCENTER=\"\"\nBOX_SIZE=\"\"\nSCORING_FUNCTION=\"vina\"\nEXHAUSTIVENESS=8\nN_POSES=9\nENERGY_RANGE=3.0\nSEED=0\nCPU=0\nOUT_PDBQT=\"out/docking/docked.pdbqt\"\n\n# Activate conda environment\nif command -v conda &>/dev/null; then\n    set +u\n    eval \"$(conda shell.bash hook)\"\n    conda activate \"$CONDA_ENV\"\n    set -u\n    echo \"Activated conda env: $CONDA_ENV\"\nelse\n    echo \"Conda not found - running in current environment\"\nfi\n\nfor f in \"$RECEPTOR_PDBQT\" \"$LIGAND_PDBQT\"; do\n    if [ ! -f \"$f\" ]; then\n        echo \"ERROR: file not found: $f\" >&2\n        exit 1\n    fi\ndone\n\n# Resolve box: config file takes precedence, else explicit center/size lists\nCX=\"\"; CY=\"\"; CZ=\"\"; SX=\"\"; SY=\"\"; SZ=\"\"\nif [ -n \"$BOX_CONFIG\" ] && [ -f \"$BOX_CONFIG\" ]; then\n    CX=$(awk -F= '/center_x/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    CY=$(awk -F= '/center_y/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    CZ=$(awk -F= '/center_z/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    SX=$(awk -F= '/size_x/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    SY=$(awk -F= '/size_y/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    SZ=$(awk -F= '/size_z/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\nelif [ -n \"$CENTER\" ] && [ -n \"$BOX_SIZE\" ]; then\n    CSTR=$(echo \"$CENTER\" | tr -d '[]() ')\n    SSTR=$(echo \"$BOX_SIZE\" | tr -d '[]() ')\n    CX=$(echo \"$CSTR\" | cut -d, -f1); CY=$(echo \"$CSTR\" | cut -d, -f2); CZ=$(echo \"$CSTR\" | cut -d, -f3)\n    SX=$(echo \"$SSTR\" | cut -d, -f1); SY=$(echo \"$SSTR\" | cut -d, -f2); SZ=$(echo \"$SSTR\" | cut -d, -f3)\nfi\nif [ -z \"${CX:-}\" ] || [ -z \"${SX:-}\" ]; then\n    echo \"ERROR: no search box - provide BOX_CONFIG (box file) or CENTER + SIZE\" >&2\n    exit 1\nfi\necho \"Box: center=($CX,$CY,$CZ) size=($SX,$SY,$SZ)\"\n\nmkdir -p \"$(dirname \"$OUT_PDBQT\")\"\nLOG=\"${OUT_PDBQT%.pdbqt}.log\"\n\nVINAARGS=(--receptor \"$RECEPTOR_PDBQT\" --ligand \"$LIGAND_PDBQT\"\n          --center_x \"$CX\" --center_y \"$CY\" --center_z \"$CZ\"\n          --size_x \"$SX\" --size_y \"$SY\" --size_z \"$SZ\"\n          --scoring \"$SCORING_FUNCTION\" --exhaustiveness \"$EXHAUSTIVENESS\"\n          --num_modes \"$N_POSES\" --energy_range \"$ENERGY_RANGE\" --out \"$OUT_PDBQT\")\nif [ \"$CPU\" -gt 0 ] 2>/dev/null; then VINAARGS+=(--cpu \"$CPU\"); fi\nif [ \"$SEED\" -ne 0 ] 2>/dev/null; then VINAARGS+=(--seed \"$SEED\"); fi\n\necho \"Running: vina ${VINAARGS[*]}\"\nvina \"${VINAARGS[@]}\" | tee \"$LOG\"\n\nif [ ! -s \"$OUT_PDBQT\" ]; then\n    echo \"ERROR: Vina produced no poses\" >&2\n    exit 1\nfi\n\n# Parse the affinity table -> compact JSON\nRESULTS=\"[\"; BEST=\"\"; COUNT=0\nwhile read -r p a lb ub; do\n    [ -n \"${p:-}\" ] || continue\n    if [ \"$COUNT\" -gt 0 ]; then RESULTS+=\",\"; fi\n    RESULTS+=\"{\\\"pose\\\":$p,\\\"affinity\\\":$a,\\\"rmsd_lb\\\":$lb,\\\"rmsd_ub\\\":$ub}\"\n    if [ -z \"$BEST\" ]; then BEST=\"$a\"; fi\n    COUNT=$((COUNT + 1))\ndone < <(awk '/^[[:space:]]*[0-9]+[[:space:]]+-?[0-9]+(\\.[0-9]+)?[[:space:]]+[0-9]+(\\.[0-9]+)?[[:space:]]+[0-9]+(\\.[0-9]+)?[[:space:]]*$/{print $1,$2,$3,$4}' \"$LOG\")\nRESULTS+=\"]\"\n\necho \"\"\necho \"Best affinity: $BEST kcal/mol  ($COUNT poses)\"\necho \"__BASH_OUTPUT__ out_pdbqt=$(realpath \"$OUT_PDBQT\")\"\necho \"__BASH_OUTPUT__ results=$RESULTS\"\necho \"__BASH_OUTPUT__ best_affinity=$BEST\"\necho \"__BASH_OUTPUT__ num_poses=$COUNT\"\necho \"__BASH_OUTPUT__ log_file=$(realpath \"$LOG\")\"\n",
+        "function_name": "vina_dock_ligand",
+        "CONDA_ENV": "docking-biostudio",
+        "BOX_SIZE": 18,
+        "EXHAUSTIVENESS": 16,
+        "N_POSES": 9,
+        "CPU": 4,
+        "SEED": 42,
+        "OUT_PDBQT": "${WORKSPACE}/data/docking-dataset/results/long/dk-l01-full-dock-report/naproxen_docked.pdbqt"
+      },
+      "in": [
+        {
+          "id": "CONDA_ENV",
+          "name": "CONDA_ENV",
+          "dtype": "any",
+          "description": "docking-biostudio — conda environment name",
+          "role": "data",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "RECEPTOR_PDBQT",
+          "name": "RECEPTOR_PDBQT",
+          "dtype": "file",
+          "description": "out/docking/receptor.pdbqt — prepared rigid receptor",
+          "role": "data",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "LIGAND_PDBQT",
+          "name": "LIGAND_PDBQT",
+          "dtype": "file",
+          "description": "out/docking/ligand.pdbqt — prepared ligand",
+          "role": "data",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "BOX_CONFIG",
+          "name": "BOX_CONFIG",
+          "dtype": "dict",
+          "description": "out/docking/box.txt — box config (center_x/size_x lines); overrides CENTER/SIZE",
+          "role": "data",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "CENTER",
+          "name": "CENTER",
+          "dtype": "any",
+          "description": "[15.1, 54.0, 17.1] — box centre (used only when BOX_CONFIG is empty)",
+          "role": "data",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "BOX_SIZE",
+          "name": "BOX_SIZE",
+          "dtype": "int",
+          "description": "[22, 22, 22] — box size in Å (used only when BOX_CONFIG is empty)",
+          "role": "param",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "SCORING_FUNCTION",
+          "name": "SCORING_FUNCTION",
+          "dtype": "any",
+          "description": "vina — vina | vinardo (vinardo often ranks better)",
+          "role": "data",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "EXHAUSTIVENESS",
+          "name": "EXHAUSTIVENESS",
+          "dtype": "int",
+          "description": "8 — search thoroughness; 8 fast / 32+ publication-grade",
+          "role": "param",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "N_POSES",
+          "name": "N_POSES",
+          "dtype": "int",
+          "description": "9 — maximum poses to report",
+          "role": "param",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "ENERGY_RANGE",
+          "name": "ENERGY_RANGE",
+          "dtype": "float",
+          "description": "3.0 — max energy spread (kcal/mol) between best and worst reported pose",
+          "role": "param",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "SEED",
+          "name": "SEED",
+          "dtype": "int",
+          "description": "0 — random seed (0 = auto/random; set a number for reproducible runs)",
+          "role": "param",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "CPU",
+          "name": "CPU",
+          "dtype": "int",
+          "description": "0 — CPU cores (0 = use all available)",
+          "role": "param",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "OUT_PDBQT",
+          "name": "OUT_PDBQT",
+          "dtype": "any",
+          "description": "out/docking/docked.pdbqt — docked poses output file",
+          "role": "sink",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "out": [
+        {
+          "id": "out_pdbqt",
+          "name": "out_pdbqt",
+          "dtype": "any",
+          "description": "out/docking/docked.pdbqt — docked poses (feed to Parse Vina Results / Poses to SDF)",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "results",
+          "name": "results",
+          "dtype": "any",
+          "description": "[{\"pose\": 1, \"affinity\": -13.27, \"rmsd_lb\": 0.0, \"rmsd_ub\": 0.0}] — JSON pose table",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "best_affinity",
+          "name": "best_affinity",
+          "dtype": "any",
+          "description": "-13.27 — best affinity in kcal/mol (more negative = stronger predicted binding)",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "num_poses",
+          "name": "num_poses",
+          "dtype": "int",
+          "description": "9 — poses reported",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "log_file",
+          "name": "log_file",
+          "dtype": "file",
+          "description": "out/docking/docked.log — full Vina log",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "ui": {
+        "output_open": true,
+        "x": 712,
+        "y": 0
+      },
+      "desc": "Vina-dock naproxen into the Mpro pocket",
+      "title": "Vina: Dock Ligand",
+      "origin": "custom:node_9de4eb2e",
+      "language": "bash",
+      "type": "script"
+    },
+    {
+      "id": "poses",
+      "kind": "script",
+      "ref": "custom:node_fcb57616",
+      "label": "Docking: Poses to SDF + NGL Scene",
+      "params": {
+        "code": "#!/bin/bash\nset -euo pipefail\n\n# Input variables (will become input handles)\nCONDA_ENV=\"${CONDA_ENV:-docking-biostudio}\"\nPOSES_PDBQT=\"\"\nOUTPUT_SDF=\"out/docking/poses.sdf\"\nRECEPTOR_PDB=\"\"\nBOX_PDB=\"\"\n\n# Activate conda environment\nif command -v conda &>/dev/null; then\n    set +u\n    eval \"$(conda shell.bash hook)\"\n    conda activate \"$CONDA_ENV\"\n    set -u\n    echo \"Activated conda env: $CONDA_ENV\"\nelse\n    echo \"Conda not found - running in current environment\"\nfi\n\nif [ ! -f \"$POSES_PDBQT\" ]; then\n    echo \"ERROR: poses file not found: $POSES_PDBQT\" >&2\n    exit 1\nfi\nmkdir -p \"$(dirname \"$OUTPUT_SDF\")\"\n\n# obabel may drop poses it cannot sanitize - that is expected, not fatal\nobabel -ipdbqt \"$POSES_PDBQT\" -osdf -O \"$OUTPUT_SDF\" 2>/dev/null || true\n\nif [ ! -s \"$OUTPUT_SDF\" ]; then\n    echo \"ERROR: no poses could be converted to SDF\" >&2\n    exit 1\nfi\nNWRITTEN=$(grep -c '^\\$\\$\\$\\$' \"$OUTPUT_SDF\" || true)\necho \"Wrote $NWRITTEN pose(s) to $OUTPUT_SDF\"\n\n# Build an NGL-ready structure list: receptor + box + poses, one wire to NGL Viewer\nNGL=\"[\"; FIRST=1\nif [ -n \"$RECEPTOR_PDB\" ] && [ -f \"$RECEPTOR_PDB\" ]; then\n    NGL+=\"{\\\"file_path\\\":\\\"$(realpath \"$RECEPTOR_PDB\")\\\",\\\"file_type\\\":\\\"pdb\\\",\\\"representation\\\":\\\"cartoon\\\",\\\"name\\\":\\\"receptor\\\"}\"\n    FIRST=0\nfi\nif [ -n \"$BOX_PDB\" ] && [ -f \"$BOX_PDB\" ]; then\n    [ \"$FIRST\" -eq 0 ] && NGL+=\",\"\n    NGL+=\"{\\\"file_path\\\":\\\"$(realpath \"$BOX_PDB\")\\\",\\\"file_type\\\":\\\"pdb\\\",\\\"representation\\\":\\\"line\\\",\\\"name\\\":\\\"docking box\\\",\\\"options\\\":{\\\"colorScheme\\\":\\\"uniform\\\",\\\"colorValue\\\":\\\"yellow\\\"}}\"\n    FIRST=0\nfi\n[ \"$FIRST\" -eq 0 ] && NGL+=\",\"\nNGL+=\"{\\\"file_path\\\":\\\"$(realpath \"$OUTPUT_SDF\")\\\",\\\"file_type\\\":\\\"sdf\\\",\\\"representation\\\":\\\"ball+stick\\\",\\\"name\\\":\\\"docked poses\\\"}\"\nNGL+=\"]\"\n\necho \"__BASH_OUTPUT__ output_sdf=$(realpath \"$OUTPUT_SDF\")\"\necho \"__BASH_OUTPUT__ num_written=$NWRITTEN\"\necho \"__BASH_OUTPUT__ ngl_structures=$NGL\"\n",
+        "function_name": "docking_poses_to_sdf_ngl_scene",
+        "CONDA_ENV": "docking-biostudio",
+        "OUTPUT_SDF": "${WORKSPACE}/data/docking-dataset/results/long/dk-l01-full-dock-report/naproxen_poses.sdf"
+      },
+      "in": [
+        {
+          "id": "CONDA_ENV",
+          "name": "CONDA_ENV",
+          "dtype": "any",
+          "description": "docking-biostudio — conda environment name",
+          "role": "data",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "POSES_PDBQT",
+          "name": "POSES_PDBQT",
+          "dtype": "file",
+          "description": "out/docking/docked.pdbqt — Vina output poses",
+          "role": "data",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "OUTPUT_SDF",
+          "name": "OUTPUT_SDF",
+          "dtype": "file",
+          "description": "out/docking/poses.sdf — multi-pose SDF output",
+          "role": "sink",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "RECEPTOR_PDB",
+          "name": "RECEPTOR_PDB",
+          "dtype": "file",
+          "description": "data/receptors/1iep.pdb — optional receptor to include in the NGL scene",
+          "role": "data",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "BOX_PDB",
+          "name": "BOX_PDB",
+          "dtype": "file",
+          "description": "out/docking/box.pdb — optional box wireframe to include in the NGL scene",
+          "role": "data",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "out": [
+        {
+          "id": "output_sdf",
+          "name": "output_sdf",
+          "dtype": "any",
+          "description": "out/docking/poses.sdf — docked poses (feed RDKit analysis nodes)",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "num_written",
+          "name": "num_written",
+          "dtype": "int",
+          "description": "6 — poses converted (can be < num_poses if obabel drops unsanitizable models)",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "ngl_structures",
+          "name": "ngl_structures",
+          "dtype": "any",
+          "description": "[{receptor cartoon}, {box line}, {poses ball+stick}] — JSON spec list; connect to NGL Viewer 'structures' input",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "ui": {
+        "output_open": true,
+        "x": 1108,
+        "y": 0
+      },
+      "desc": "Convert naproxen poses to SDF + NGL scene",
+      "title": "Docking: Poses to SDF + NGL Scene",
+      "origin": "custom:node_fcb57616",
+      "language": "bash",
+      "type": "script"
+    },
+    {
+      "id": "in_preplig_INPUT_FILE",
+      "kind": "tool",
+      "ref": "sys:data:string",
+      "label": "naproxen.sdf",
+      "params": {
+        "value": "${WORKSPACE}/data/docking-dataset/inputs/ligands/naproxen.sdf"
+      },
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      },
+      "title": "naproxen.sdf",
+      "desc": "Input INPUT_FILE for preplig",
+      "language": "",
+      "type": "tool"
+    },
+    {
+      "id": "in_dock_RECEPTOR_PDBQT",
+      "kind": "tool",
+      "ref": "sys:data:string",
+      "label": "6lu7_protein.pdbqt",
+      "params": {
+        "value": "${WORKSPACE}/data/docking-dataset/inputs/receptors/6lu7_protein.pdbqt"
+      },
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 136
+      },
+      "title": "6lu7_protein.pdbqt",
+      "desc": "Input RECEPTOR_PDBQT for dock",
+      "language": "",
+      "type": "tool"
+    },
+    {
+      "id": "in_dock_CENTER",
+      "kind": "tool",
+      "ref": "sys:data:list",
+      "label": "dock CENTER",
+      "params": {
+        "value": [
+          -11.751,
+          14.739,
+          65.402
+        ]
+      },
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "list",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 272
+      },
+      "title": "dock CENTER",
+      "desc": "Input CENTER for dock",
+      "language": "",
+      "type": "tool"
+    },
+    {
+      "id": "in_poses_RECEPTOR_PDB",
+      "kind": "tool",
+      "ref": "sys:data:string",
+      "label": "6lu7_protein.pdb",
+      "params": {
+        "value": "${WORKSPACE}/data/docking-dataset/inputs/receptors/6lu7_protein.pdb"
+      },
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 408
+      },
+      "title": "6lu7_protein.pdb",
+      "desc": "Input RECEPTOR_PDB for poses",
+      "language": "",
+      "type": "tool"
+    },
+    {
+      "id": "in_poses_BOX_PDB",
+      "kind": "tool",
+      "ref": "sys:data:string",
+      "label": "box.pdb",
+      "params": {
+        "value": "${WORKSPACE}/data/docking-dataset/results/short/dk-s03-box-define/box.pdb"
+      },
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 544
+      },
+      "title": "box.pdb",
+      "desc": "Input BOX_PDB for poses",
+      "language": "",
+      "type": "tool"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_auto0",
+      "from": "preplig.ligand_pdbqt",
+      "to": "dock.LIGAND_PDBQT"
+    },
+    {
+      "id": "e_auto1",
+      "from": "dock.out_pdbqt",
+      "to": "poses.POSES_PDBQT"
+    },
+    {
+      "id": "e_auto2",
+      "from": "in_preplig_INPUT_FILE.value",
+      "to": "preplig.INPUT_FILE"
+    },
+    {
+      "id": "e_auto3",
+      "from": "in_dock_RECEPTOR_PDBQT.value",
+      "to": "dock.RECEPTOR_PDBQT"
+    },
+    {
+      "id": "e_auto4",
+      "from": "in_dock_CENTER.value",
+      "to": "dock.CENTER"
+    },
+    {
+      "id": "e_auto5",
+      "from": "in_poses_RECEPTOR_PDB.value",
+      "to": "poses.RECEPTOR_PDB"
+    },
+    {
+      "id": "e_auto6",
+      "from": "in_poses_BOX_PDB.value",
+      "to": "poses.BOX_PDB"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 194.23647409988752,
+      "y": 96.88223866883385
+    },
+    "zoom": 0.5137547305908492
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

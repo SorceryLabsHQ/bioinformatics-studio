@@ -1,0 +1,206 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a24417e182ea67c0",
+  "name": "rd-s14-scaffold-fragment",
+  "meta": {
+    "created": "2026-12-05T02:45:45.474Z",
+    "modified": "2026-12-05T02:45:45.474Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Diclofenac SMILES for scaffold extraction",
+      "id": "in_scaf",
+      "ref": "sys:data:string",
+      "title": "Ligand: diclofenac SMILES",
+      "kind": "tool",
+      "label": "Ligand: diclofenac SMILES",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "OC(=O)Cc1ccccc1Nc1c(Cl)cccc1Cl"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Aspirin SMILES for RECAP fragmentation",
+      "id": "in_frag",
+      "ref": "sys:data:string",
+      "title": "Ligand: aspirin SMILES",
+      "kind": "tool",
+      "label": "Ligand: aspirin SMILES",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "CC(=O)Oc1ccccc1C(=O)O"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 138
+      }
+    },
+    {
+      "desc": "Murcko scaffold of diclofenac",
+      "id": "scaf",
+      "ref": "custom:node_d674c455",
+      "title": "Murcko Scaffold",
+      "kind": "script",
+      "label": "Murcko Scaffold",
+      "origin": "custom:node_d674c455",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        },
+        {
+          "id": "include_chirality",
+          "name": "include_chirality",
+          "dtype": "bool",
+          "description": "Keep stereochemistry in the scaffold SMILES",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "scaffold_smiles",
+          "name": "scaffold_smiles",
+          "dtype": "string",
+          "description": "Murcko (Bemis-Murcko) scaffold SMILES"
+        },
+        {
+          "id": "generic_scaffold_smiles",
+          "name": "generic_scaffold_smiles",
+          "dtype": "string",
+          "description": "Generic scaffold SMILES: all atoms C, all bonds single"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def murcko_scaffold(smiles=\"\", include_chirality=False):\n    from rdkit import Chem\n    from rdkit.Chem.Scaffolds import MurckoScaffold\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    scaffold = MurckoScaffold.GetScaffoldForMol(mol)\n    generic = MurckoScaffold.MakeScaffoldGeneric(scaffold) if scaffold.GetNumAtoms() else scaffold\n\n    result = {\n        \"scaffold_smiles\": Chem.MolToSmiles(scaffold, isomericSmiles=include_chirality),\n        \"generic_scaffold_smiles\": Chem.MolToSmiles(generic),\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "murcko_scaffold"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Fragment aspirin by RECAP rules",
+      "id": "frag",
+      "ref": "custom:node_e1616c3d",
+      "title": "Fragment Molecule",
+      "kind": "script",
+      "label": "Fragment Molecule",
+      "origin": "custom:node_e1616c3d",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule to fragment",
+          "role": "param"
+        },
+        {
+          "id": "method",
+          "name": "method",
+          "dtype": "string",
+          "description": "Fragmentation method: 'brics' or 'recap'",
+          "role": "param"
+        },
+        {
+          "id": "min_fragment_size",
+          "name": "min_fragment_size",
+          "dtype": "int",
+          "description": "Minimum fragment size in atoms",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "fragments",
+          "name": "fragments",
+          "dtype": "list",
+          "description": "Fragment SMILES (BRICS keeps attachment-point dummy labels)"
+        },
+        {
+          "id": "num_fragments",
+          "name": "num_fragments",
+          "dtype": "int",
+          "description": "Number of fragments"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def fragment_molecule(smiles=\"\", method=\"brics\", min_fragment_size=1):\n    from rdkit import Chem\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    m = method.lower()\n    if m == \"recap\":\n        from rdkit.Chem import Recap\n        tree = Recap.RecapDecompose(mol, minFragmentSize=int(min_fragment_size))\n        fragments = sorted(tree.GetLeaves().keys()) if tree else []\n    elif m == \"brics\":\n        from rdkit.Chem import BRICS\n        fragments = sorted(BRICS.BRICSDecompose(mol, minFragmentSize=int(min_fragment_size)))\n    else:\n        raise ValueError(f\"Unknown fragmentation method: {method} (use 'recap' or 'brics')\")\n\n    result = {\"fragments\": fragments, \"num_fragments\": len(fragments)}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "fragment_molecule",
+        "method": "recap",
+        "min_fragment_size": 4
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 190
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "in_scaf.value",
+      "to": "scaf.smiles"
+    },
+    {
+      "from": "in_frag.value",
+      "to": "frag.smiles"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

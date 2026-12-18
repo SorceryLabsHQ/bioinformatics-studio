@@ -1,0 +1,209 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_0e08eab67a9a4113",
+  "name": "db-s0937-structure-lookup-and-comparison",
+  "meta": {
+    "created": "2026-12-06T01:58:25.000Z",
+    "modified": "2026-12-06T01:58:25.000Z",
+    "author": "",
+    "tags": [
+      "database",
+      "short"
+    ]
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "id": "q_in",
+      "ref": "sys:data:string",
+      "title": "query_input",
+      "desc": "Input: structure search query",
+      "kind": "tool",
+      "label": "query_input",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "carbonic anhydrase"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "search",
+      "ref": "custom:node_a786e747",
+      "kind": "script",
+      "title": "EMDB \u2014 Search",
+      "label": "EMDB \u2014 Search",
+      "origin": "custom:node_a786e747",
+      "language": "python",
+      "in": [
+        {
+          "id": "query",
+          "name": "query",
+          "dtype": "string",
+          "description": "query parameter",
+          "role": "param"
+        },
+        {
+          "id": "max_results",
+          "name": "max_results",
+          "dtype": "int",
+          "description": "max_results parameter",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "bool",
+          "description": "Whether the query succeeded"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "Raw result payload from EMDB.search"
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "string",
+          "description": "Error message if the query failed"
+        }
+      ],
+      "params": {
+        "code": "def emdb_search(query='', max_results=10):\n    import json as _json\n    from app.routes.ai_chat_agent.bio_fetchers import execute_database_operation\n\n    kwargs = {}\n    kwargs[\"query\"] = query\n    kwargs[\"max_results\"] = int(max_results)\n\n    res = execute_database_operation(\"emdb\", \"search\", **kwargs)\n    result = {\n        \"success\": bool(res.get(\"success\")) if isinstance(res, dict) else False,\n        \"result\": res.get(\"result\", res) if isinstance(res, dict) else res,\n        \"error\": res.get(\"error\", \"\") if isinstance(res, dict) else \"unexpected result\",\n    }\n    print(_json.dumps(result, indent=2, default=str))\n    return result\n\n_kw = {k: globals()[k] for k in ('query', 'max_results') if k in globals()}\n_res = emdb_search(**_kw)\nglobals().update(_res if isinstance(_res, dict) else {'result': _res})\n",
+        "function_name": "emdb_search"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      },
+      "desc": "EMDB \u2014 Search"
+    },
+    {
+      "id": "pick",
+      "ref": "sys:script:python",
+      "title": "Pick ID",
+      "desc": "Adapter: extract the EMDB id from search results for the downstream lookup",
+      "kind": "script",
+      "label": "Pick ID",
+      "language": "python",
+      "in": [
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "search result payload",
+          "role": "data"
+        },
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "any",
+          "description": "search success flag",
+          "role": "data"
+        }
+      ],
+      "out": [
+        {
+          "id": "emdb_id",
+          "name": "emdb_id",
+          "dtype": "string",
+          "description": "extracted id"
+        }
+      ],
+      "params": {
+        "code": "def pick_emdb_id(result=None, success=None):\n    import json\n    def find(obj, keys, depth=0):\n        if depth > 4 or obj is None: return None\n        if isinstance(obj, dict):\n            for k in keys:\n                v = obj.get(k)\n                if v and not isinstance(v, (dict, list)): return v\n            for v in obj.values():\n                f = find(v, keys, depth + 1)\n                if f: return f\n        elif isinstance(obj, list):\n            for item in obj:\n                f = find(item, keys, depth + 1)\n                if f: return f\n        return None\n    val = find(result, ['emdb_id', 'emdbId', 'code', 'id'])\n    if not val:\n        raise ValueError('no EMDB id in search result: ' + json.dumps(result, default=str)[:200])\n    print('picked EMDB id:', val)\n    return {'emdb_id': str(val)}",
+        "function_name": "pick_emdb_id"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 0
+      }
+    },
+    {
+      "id": "get",
+      "ref": "custom:node_75c80c92",
+      "kind": "script",
+      "title": "EMDB \u2014 Get Entry",
+      "label": "EMDB \u2014 Get Entry",
+      "origin": "custom:node_75c80c92",
+      "language": "python",
+      "in": [
+        {
+          "id": "emdb_id",
+          "name": "emdb_id",
+          "dtype": "string",
+          "description": "emdb_id parameter",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "bool",
+          "description": "Whether the query succeeded"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "Raw result payload from EMDB.get_entry"
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "string",
+          "description": "Error message if the query failed"
+        }
+      ],
+      "params": {
+        "code": "def emdb_get_entry(emdb_id=''):\n    import json as _json\n    from app.routes.ai_chat_agent.bio_fetchers import execute_database_operation\n\n    kwargs = {}\n    kwargs[\"emdb_id\"] = emdb_id\n\n    res = execute_database_operation(\"emdb\", \"get_entry\", **kwargs)\n    result = {\n        \"success\": bool(res.get(\"success\")) if isinstance(res, dict) else False,\n        \"result\": res.get(\"result\", res) if isinstance(res, dict) else res,\n        \"error\": res.get(\"error\", \"\") if isinstance(res, dict) else \"unexpected result\",\n    }\n    print(_json.dumps(result, indent=2, default=str))\n    return result\n\n_kw = {k: globals()[k] for k in ('emdb_id',) if k in globals()}\n_res = emdb_get_entry(**_kw)\nglobals().update(_res if isinstance(_res, dict) else {'result': _res})\n",
+        "function_name": "emdb_get_entry"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 900,
+        "y": 0
+      },
+      "desc": "EMDB \u2014 Get Entry"
+    }
+  ],
+  "edges": [
+    {
+      "from": "q_in.value",
+      "to": "search.query"
+    },
+    {
+      "from": "search.result",
+      "to": "pick.result"
+    },
+    {
+      "from": "search.success",
+      "to": "pick.success"
+    },
+    {
+      "from": "pick.emdb_id",
+      "to": "get.emdb_id"
+    }
+  ]
+}

@@ -1,0 +1,209 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_3a04b9345768430d",
+  "name": "db-s0946-drug-label-and-safety-information-retrieval",
+  "meta": {
+    "created": "2026-12-06T01:58:25.000Z",
+    "modified": "2026-12-06T01:58:25.000Z",
+    "author": "",
+    "tags": [
+      "database",
+      "short"
+    ]
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "id": "q_in",
+      "ref": "sys:data:string",
+      "title": "query_input",
+      "desc": "Input: drug name for label lookup",
+      "kind": "tool",
+      "label": "query_input",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "warfarin"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "search",
+      "ref": "custom:node_887b0545",
+      "kind": "script",
+      "title": "DailyMed \u2014 Search Drugnames",
+      "label": "DailyMed \u2014 Search Drugnames",
+      "origin": "custom:node_887b0545",
+      "language": "python",
+      "in": [
+        {
+          "id": "search",
+          "name": "search",
+          "dtype": "string",
+          "description": "search parameter",
+          "role": "param"
+        },
+        {
+          "id": "max_results",
+          "name": "max_results",
+          "dtype": "int",
+          "description": "max_results parameter",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "bool",
+          "description": "Whether the query succeeded"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "Raw result payload from DailyMed.search_drugnames"
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "string",
+          "description": "Error message if the query failed"
+        }
+      ],
+      "params": {
+        "code": "def dailymed_search_drugnames(search='', max_results=25):\n    import json as _json\n    from app.routes.ai_chat_agent.bio_fetchers import execute_database_operation\n\n    kwargs = {}\n    kwargs[\"search\"] = search\n    kwargs[\"max_results\"] = int(max_results)\n\n    res = execute_database_operation(\"dailymed\", \"search_drugnames\", **kwargs)\n    result = {\n        \"success\": bool(res.get(\"success\")) if isinstance(res, dict) else False,\n        \"result\": res.get(\"result\", res) if isinstance(res, dict) else res,\n        \"error\": res.get(\"error\", \"\") if isinstance(res, dict) else \"unexpected result\",\n    }\n    print(_json.dumps(result, indent=2, default=str))\n    return result\n\n_kw = {k: globals()[k] for k in ('search', 'max_results') if k in globals()}\n_res = dailymed_search_drugnames(**_kw)\nglobals().update(_res if isinstance(_res, dict) else {'result': _res})\n",
+        "function_name": "dailymed_search_drugnames"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      },
+      "desc": "DailyMed \u2014 Search Drugnames"
+    },
+    {
+      "id": "pick",
+      "ref": "sys:script:python",
+      "title": "Pick ID",
+      "desc": "Adapter: extract the SPL set id from search results for the downstream lookup",
+      "kind": "script",
+      "label": "Pick ID",
+      "language": "python",
+      "in": [
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "search result payload",
+          "role": "data"
+        },
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "any",
+          "description": "search success flag",
+          "role": "data"
+        }
+      ],
+      "out": [
+        {
+          "id": "set_id",
+          "name": "set_id",
+          "dtype": "string",
+          "description": "extracted id"
+        }
+      ],
+      "params": {
+        "code": "def pick_set_id(result=None, success=None):\n    import json\n    def find(obj, keys, depth=0):\n        if depth > 4 or obj is None: return None\n        if isinstance(obj, dict):\n            for k in keys:\n                v = obj.get(k)\n                if v and not isinstance(v, (dict, list)): return v\n            for v in obj.values():\n                f = find(v, keys, depth + 1)\n                if f: return f\n        elif isinstance(obj, list):\n            for item in obj:\n                f = find(item, keys, depth + 1)\n                if f: return f\n        return None\n    val = find(result, ['set_id', 'setId', 'spl_set_id', 'setid', 'id'])\n    if not val:\n        raise ValueError('no SPL set id in search result: ' + json.dumps(result, default=str)[:200])\n    print('picked SPL set id:', val)\n    return {'set_id': str(val)}",
+        "function_name": "pick_set_id"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 0
+      }
+    },
+    {
+      "id": "get",
+      "ref": "custom:node_62273a9a",
+      "kind": "script",
+      "title": "DailyMed \u2014 Get Spl",
+      "label": "DailyMed \u2014 Get Spl",
+      "origin": "custom:node_62273a9a",
+      "language": "python",
+      "in": [
+        {
+          "id": "set_id",
+          "name": "set_id",
+          "dtype": "string",
+          "description": "set_id parameter",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "bool",
+          "description": "Whether the query succeeded"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "Raw result payload from DailyMed.get_spl"
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "string",
+          "description": "Error message if the query failed"
+        }
+      ],
+      "params": {
+        "code": "def dailymed_get_spl(set_id=''):\n    import json as _json\n    from app.routes.ai_chat_agent.bio_fetchers import execute_database_operation\n\n    kwargs = {}\n    kwargs[\"set_id\"] = set_id\n\n    res = execute_database_operation(\"dailymed\", \"get_spl\", **kwargs)\n    result = {\n        \"success\": bool(res.get(\"success\")) if isinstance(res, dict) else False,\n        \"result\": res.get(\"result\", res) if isinstance(res, dict) else res,\n        \"error\": res.get(\"error\", \"\") if isinstance(res, dict) else \"unexpected result\",\n    }\n    print(_json.dumps(result, indent=2, default=str))\n    return result\n\n_kw = {k: globals()[k] for k in ('set_id',) if k in globals()}\n_res = dailymed_get_spl(**_kw)\nglobals().update(_res if isinstance(_res, dict) else {'result': _res})\n",
+        "function_name": "dailymed_get_spl"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 900,
+        "y": 0
+      },
+      "desc": "DailyMed \u2014 Get Spl"
+    }
+  ],
+  "edges": [
+    {
+      "from": "q_in.value",
+      "to": "search.search"
+    },
+    {
+      "from": "search.result",
+      "to": "pick.result"
+    },
+    {
+      "from": "search.success",
+      "to": "pick.success"
+    },
+    {
+      "from": "pick.set_id",
+      "to": "get.set_id"
+    }
+  ]
+}

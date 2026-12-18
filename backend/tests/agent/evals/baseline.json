@@ -1,0 +1,126 @@
+{
+  "model": "zai:glm-5.3-flash",
+  "recorded": "2026-10-16",
+  "tasks": [
+    {
+      "task": "E1",
+      "dist": "2/3",
+      "median_wall_s": 24.6,
+      "median_steps": 3,
+      "median_prompt_tokens": 41810,
+      "tool_errors_med": 0
+    },
+    {
+      "task": "E2",
+      "dist": "3/3",
+      "median_wall_s": 34.2,
+      "median_steps": 6,
+      "median_prompt_tokens": 76471,
+      "tool_errors_med": 0
+    },
+    {
+      "task": "E3",
+      "dist": "3/3",
+      "median_wall_s": 17.9,
+      "median_steps": 3,
+      "median_prompt_tokens": 36424,
+      "tool_errors_med": 0
+    },
+    {
+      "task": "E4",
+      "dist": "3/3",
+      "median_wall_s": 32.8,
+      "median_steps": 4,
+      "median_prompt_tokens": 52331,
+      "tool_errors_med": 0
+    },
+    {
+      "task": "E5",
+      "dist": "1/3",
+      "median_wall_s": 13.8,
+      "median_steps": 3,
+      "median_prompt_tokens": 34365,
+      "tool_errors_med": 1
+    },
+    {
+      "task": "E6",
+      "dist": "3/3",
+      "median_wall_s": 14.5,
+      "median_steps": 4,
+      "median_prompt_tokens": 47343,
+      "tool_errors_med": 0
+    },
+    {
+      "task": "E7",
+      "dist": "3/3",
+      "median_wall_s": 41.5,
+      "median_steps": 7,
+      "median_prompt_tokens": 93959,
+      "tool_errors_med": 0
+    },
+    {
+      "task": "E8",
+      "dist": "3/3",
+      "median_wall_s": 8.9,
+      "median_steps": 1,
+      "median_prompt_tokens": 11226,
+      "tool_errors_med": 0
+    },
+    {
+      "task": "E9",
+      "dist": "2/3",
+      "median_wall_s": 18.9,
+      "median_steps": 3,
+      "median_prompt_tokens": 34718,
+      "tool_errors_med": 0
+    },
+    {
+      "task": "E11",
+      "dist": "2/3",
+      "median_wall_s": 25.0,
+      "median_steps": 5,
+      "median_prompt_tokens": 61284,
+      "tool_errors_med": 0
+    },
+    {
+      "task": "E12",
+      "dist": "3/3",
+      "median_wall_s": 11.7,
+      "median_steps": 4,
+      "median_prompt_tokens": 48374,
+      "tool_errors_med": 0
+    },
+    {
+      "task": "E13",
+      "dist": "0/9",
+      "median_wall_s": 27.4,
+      "median_steps": 4,
+      "median_prompt_tokens": 49779,
+      "tool_errors_med": 0
+    },
+    {
+      "task": "E14",
+      "dist": "3/3",
+      "median_wall_s": 40.3,
+      "median_steps": 4,
+      "median_prompt_tokens": 50247,
+      "tool_errors_med": 0
+    },
+    {
+      "task": "E15",
+      "dist": "3/3",
+      "median_wall_s": 17.7,
+      "median_steps": 3,
+      "median_prompt_tokens": 35830,
+      "tool_errors_med": 0
+    },
+    {
+      "task": "E16",
+      "dist": "2/3",
+      "median_wall_s": 63.2,
+      "median_steps": 8,
+      "median_prompt_tokens": 106010,
+      "tool_errors_med": 0
+    }
+  ]
+}

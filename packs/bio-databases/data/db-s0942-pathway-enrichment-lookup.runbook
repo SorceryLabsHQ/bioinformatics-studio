@@ -1,0 +1,167 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_7bd823b6b63a4540",
+  "name": "db-s0942-pathway-enrichment-lookup",
+  "meta": {
+    "created": "2026-12-06T01:58:25.000Z",
+    "modified": "2026-12-06T01:58:25.000Z",
+    "author": "",
+    "tags": [
+      "database",
+      "short"
+    ]
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "id": "genes_in",
+      "ref": "sys:data:list",
+      "title": "gene_list",
+      "desc": "Input: gene list for pathway analysis (HGNC symbols)",
+      "kind": "tool",
+      "label": "gene_list",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "list"
+        }
+      ],
+      "params": {
+        "value": [
+          "MYC",
+          "TP53",
+          "STAT3",
+          "RELA",
+          "FOXA1",
+          "ESR1",
+          "NFKB1",
+          "HIF1A",
+          "JUN",
+          "FOS"
+        ]
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "analyze",
+      "ref": "custom:node_9852152a",
+      "kind": "script",
+      "title": "Reactome \u2014 Analyze",
+      "label": "Reactome \u2014 Analyze",
+      "origin": "custom:node_9852152a",
+      "language": "python",
+      "in": [
+        {
+          "id": "identifiers",
+          "name": "identifiers",
+          "dtype": "list",
+          "description": "List of protein/gene identifiers",
+          "role": "data"
+        },
+        {
+          "id": "species",
+          "name": "species",
+          "dtype": "string",
+          "description": "Species name",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "bool",
+          "description": "Whether the query succeeded"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "Raw result payload from Reactome.analyze"
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "string",
+          "description": "Error message if the query failed"
+        }
+      ],
+      "params": {
+        "code": "def reactome_analyze(identifiers: list='', species='Homo sapiens'):\n    import json as _json\n    from app.routes.ai_chat_agent.bio_fetchers import execute_database_operation\n    def _as_list(v):\n        if isinstance(v, (list, tuple)):\n            return list(v)\n        s = str(v).strip()\n        if not s:\n            return []\n        if s.startswith(\"[\"):\n            return _json.loads(s)\n        return [x.strip() for x in s.split(\",\") if x.strip()]\n\n    kwargs = {}\n    kwargs[\"identifiers\"] = _as_list(identifiers)\n    kwargs[\"species\"] = species\n\n    res = execute_database_operation(\"reactome\", \"analyze\", **kwargs)\n    result = {\n        \"success\": bool(res.get(\"success\")) if isinstance(res, dict) else False,\n        \"result\": res.get(\"result\", res) if isinstance(res, dict) else res,\n        \"error\": res.get(\"error\", \"\") if isinstance(res, dict) else \"unexpected result\",\n    }\n    print(_json.dumps(result, indent=2, default=str))\n    return result\n\n_kw = {k: globals()[k] for k in ('identifiers', 'species') if k in globals()}\n_res = reactome_analyze(**_kw)\nglobals().update(_res if isinstance(_res, dict) else {'result': _res})\n",
+        "function_name": "reactome_analyze",
+        "species": "Homo sapiens"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      },
+      "desc": "Reactome \u2014 Analyze"
+    },
+    {
+      "id": "top",
+      "ref": "custom:node_74840697",
+      "kind": "script",
+      "title": "Reactome \u2014 Get Pathways Top",
+      "label": "Reactome \u2014 Get Pathways Top",
+      "origin": "custom:node_74840697",
+      "language": "python",
+      "in": [
+        {
+          "id": "species",
+          "name": "species",
+          "dtype": "string",
+          "description": "species parameter",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "bool",
+          "description": "Whether the query succeeded"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "Raw result payload from Reactome.get_pathways_top"
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "string",
+          "description": "Error message if the query failed"
+        }
+      ],
+      "params": {
+        "code": "def reactome_get_pathways_top(species='Homo sapiens'):\n    import json as _json\n    from app.routes.ai_chat_agent.bio_fetchers import execute_database_operation\n\n    kwargs = {}\n    kwargs[\"species\"] = species\n\n    res = execute_database_operation(\"reactome\", \"get_pathways_top\", **kwargs)\n    result = {\n        \"success\": bool(res.get(\"success\")) if isinstance(res, dict) else False,\n        \"result\": res.get(\"result\", res) if isinstance(res, dict) else res,\n        \"error\": res.get(\"error\", \"\") if isinstance(res, dict) else \"unexpected result\",\n    }\n    print(_json.dumps(result, indent=2, default=str))\n    return result\n\n_kw = {k: globals()[k] for k in ('species',) if k in globals()}\n_res = reactome_get_pathways_top(**_kw)\nglobals().update(_res if isinstance(_res, dict) else {'result': _res})\n",
+        "function_name": "reactome_get_pathways_top",
+        "species": "Homo sapiens"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 210
+      },
+      "desc": "Reactome \u2014 Get Pathways Top"
+    }
+  ],
+  "edges": [
+    {
+      "from": "genes_in.value",
+      "to": "analyze.identifiers"
+    }
+  ]
+}

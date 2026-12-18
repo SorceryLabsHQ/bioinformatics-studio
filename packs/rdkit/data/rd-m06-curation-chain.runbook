@@ -1,0 +1,643 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a248a47f25780156",
+  "name": "rd-m06-curation-chain",
+  "meta": {
+    "created": "2026-12-05T23:57:49.733Z",
+    "modified": "2026-12-05T23:57:49.733Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "id": "in_lib",
+      "ref": "sys:data:string",
+      "title": "library_smi_path",
+      "desc": "24-compound SMILES library to curate",
+      "params": {
+        "value": "${WORKSPACE}/data/rdkit-dataset/inputs/library.smi"
+      },
+      "kind": "tool",
+      "label": "library_smi_path",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "read_lib",
+      "ref": "custom:node_0fbab288",
+      "title": "Read Molecule File",
+      "desc": "Read the tab-separated SMILES library",
+      "params": {
+        "code": "def read_molecule_file(file_path=\"\", smiles_column=\"smiles\", name_column=\"\", delimiter=\"\"):\n    import os\n    import csv\n    from rdkit import Chem\n\n    ext = os.path.splitext(file_path)[1].lower()\n    records = []\n\n    if ext in (\".sdf\", \".sd\"):\n        for mol in Chem.SDMolSupplier(file_path):\n            if mol is None:\n                continue\n            rec = mol.GetPropsAsDict()\n            rec[\"smiles\"] = Chem.MolToSmiles(mol)\n            rec[\"molblock\"] = Chem.MolToMolBlock(mol)\n            records.append(rec)\n    else:\n        with open(file_path, newline=\"\") as f:\n            lines = [ln for ln in f.read().splitlines() if ln.strip()]\n        if lines:\n            delim = delimiter\n            if not delim:\n                delim = \"\\t\" if ext == \".tsv\" else (\",\" if ext == \".csv\" else \" \")\n            if delim == \"\\\\t\":\n                delim = \"\\t\"\n            rows = list(csv.reader(lines, delimiter=delim))\n            header = None\n            if rows and smiles_column in [c.strip() for c in rows[0]]:\n                header = [c.strip() for c in rows[0]]\n                rows = rows[1:]\n            for row in rows:\n                if not row:\n                    continue\n                rec = {}\n                if header:\n                    rec = {header[i]: row[i] for i in range(min(len(header), len(row)))}\n                    smi = rec.get(smiles_column, row[0])\n                else:\n                    smi = row[0].strip()\n                    if len(row) > 1:\n                        rec[\"name\"] = row[1].strip()\n                mol = Chem.MolFromSmiles(smi)\n                if mol is None:\n                    continue\n                rec[\"smiles\"] = Chem.MolToSmiles(mol)\n                records.append(rec)\n\n    result = {\n        \"records\": records,\n        \"smiles_list\": [r[\"smiles\"] for r in records],\n        \"num_records\": len(records),\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "read_molecule_file",
+        "delimiter": "\\t"
+      },
+      "kind": "script",
+      "label": "Read Molecule File",
+      "origin": "custom:node_0fbab288",
+      "language": "python",
+      "in": [
+        {
+          "id": "file_path",
+          "name": "file_path",
+          "dtype": "file",
+          "description": "Path to an .sdf/.sd, .smi, .csv or .tsv molecule file",
+          "role": "data"
+        },
+        {
+          "id": "smiles_column",
+          "name": "smiles_column",
+          "dtype": "string",
+          "description": "Header name of the SMILES column (CSV/TSV inputs)",
+          "role": "param"
+        },
+        {
+          "id": "name_column",
+          "name": "name_column",
+          "dtype": "string",
+          "description": "Header name of the name column (optional)",
+          "role": "param"
+        },
+        {
+          "id": "delimiter",
+          "name": "delimiter",
+          "dtype": "string",
+          "description": "Column delimiter override (e.g. ',' or tab); auto-detected from extension when empty",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "records",
+          "name": "records",
+          "dtype": "list",
+          "description": "List of record dicts: smiles + all properties from the file"
+        },
+        {
+          "id": "smiles_list",
+          "name": "smiles_list",
+          "dtype": "list",
+          "description": "Canonical SMILES for every record"
+        },
+        {
+          "id": "num_records",
+          "name": "num_records",
+          "dtype": "int",
+          "description": "Number of molecules read"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "id": "pick_mol",
+      "kind": "script",
+      "ref": "sys:script:python",
+      "label": "Pick Representative Molecule",
+      "params": {
+        "code": "def pick_molecule(records=None, smiles_list=None):\n    import json\n    recs = list(records or [])\n    sl = list(smiles_list or [])\n    smiles = sl[0] if sl else None\n    name = \"\"\n    if recs and isinstance(recs[0], dict):\n        name = recs[0].get(\"name\") or recs[0].get(\"Name\") or recs[0].get(\"_Name\") or \"\"\n        if smiles is None:\n            smiles = recs[0].get(\"smiles\") or recs[0].get(\"SMILES\")\n    elif recs and isinstance(recs[0], str) and smiles is None:\n        smiles = recs[0]\n    if not smiles:\n        raise ValueError(\"no molecule found in library records\")\n    out = {\"smiles\": smiles, \"name\": name, \"n_records\": len(recs) or len(sl)}\n    print(json.dumps(out, indent=2))\n    return out",
+        "function_name": "pick_molecule"
+      },
+      "tags": [],
+      "tunables": [],
+      "env": {},
+      "in": [
+        {
+          "id": "records",
+          "name": "records",
+          "dtype": "any",
+          "description": "",
+          "role": "data"
+        },
+        {
+          "id": "smiles_list",
+          "name": "smiles_list",
+          "dtype": "list",
+          "description": "",
+          "role": "data"
+        }
+      ],
+      "out": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "name",
+          "name": "name",
+          "dtype": "string",
+          "description": ""
+        },
+        {
+          "id": "n_records",
+          "name": "n_records",
+          "dtype": "int",
+          "description": ""
+        },
+        {
+          "id": "out",
+          "name": "out",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "description": "Adapter: select the first library record for the per-molecule curation chain (pack nodes are single-molecule)",
+      "title": "Pick Representative Molecule",
+      "language": "python",
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 0
+      }
+    },
+    {
+      "id": "std",
+      "ref": "custom:node_50fc5483",
+      "title": "Standardize Molecule",
+      "desc": "Cleanup, salt-strip, neutralize, canonical tautomer",
+      "params": {
+        "code": "def standardize_molecule(smiles=\"\", keep_largest_fragment=True, neutralize=True, canonical_tautomer=True, remove_stereo=False):\n    from rdkit import Chem\n    from rdkit.Chem.MolStandardize import rdMolStandardize\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    num_before = len(Chem.GetMolFrags(mol))\n    mol = rdMolStandardize.Cleanup(mol)\n    if keep_largest_fragment:\n        mol = rdMolStandardize.FragmentParent(mol)\n    if neutralize:\n        mol = rdMolStandardize.Uncharger().uncharge(mol)\n    if canonical_tautomer:\n        mol = rdMolStandardize.CanonicalTautomer(mol)\n    if remove_stereo:\n        Chem.RemoveStereochemistry(mol)\n\n    num_after = len(Chem.GetMolFrags(mol))\n    result = {\n        \"smiles\": Chem.MolToSmiles(mol),\n        \"molblock\": Chem.MolToMolBlock(mol),\n        \"num_fragments_before\": num_before,\n        \"fragments_removed\": num_before - num_after,\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "standardize_molecule",
+        "keep_largest_fragment": true,
+        "neutralize": true,
+        "canonical_tautomer": true
+      },
+      "kind": "script",
+      "label": "Standardize Molecule",
+      "origin": "custom:node_50fc5483",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule to standardize",
+          "role": "param"
+        },
+        {
+          "id": "keep_largest_fragment",
+          "name": "keep_largest_fragment",
+          "dtype": "bool",
+          "description": "Strip salts/solvents, keeping the largest organic fragment",
+          "role": "param"
+        },
+        {
+          "id": "neutralize",
+          "name": "neutralize",
+          "dtype": "bool",
+          "description": "Neutralize charges where possible",
+          "role": "param"
+        },
+        {
+          "id": "canonical_tautomer",
+          "name": "canonical_tautomer",
+          "dtype": "bool",
+          "description": "Pick the canonical tautomer",
+          "role": "param"
+        },
+        {
+          "id": "remove_stereo",
+          "name": "remove_stereo",
+          "dtype": "bool",
+          "description": "Remove all stereochemistry",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "Standardized canonical SMILES"
+        },
+        {
+          "id": "molblock",
+          "name": "molblock",
+          "dtype": "string",
+          "description": "Mol block of the standardized molecule"
+        },
+        {
+          "id": "num_fragments_before",
+          "name": "num_fragments_before",
+          "dtype": "int",
+          "description": "Number of disconnected fragments in the input"
+        },
+        {
+          "id": "fragments_removed",
+          "name": "fragments_removed",
+          "dtype": "int",
+          "description": "How many fragments were removed (salts/solvents)"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 900,
+        "y": 0
+      }
+    },
+    {
+      "id": "hs",
+      "ref": "custom:node_e3c0dae9",
+      "title": "Add / Remove Hydrogens",
+      "desc": "Add explicit hydrogens to the standardized parent",
+      "params": {
+        "code": "def manage_hydrogens(smiles=\"\", add_hs=True, add_coords=False):\n    from rdkit import Chem\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    mol = Chem.AddHs(mol, addCoords=add_coords) if add_hs else Chem.RemoveHs(mol)\n\n    result = {\n        \"smiles\": Chem.MolToSmiles(mol),\n        \"molblock\": Chem.MolToMolBlock(mol),\n        \"num_atoms\": mol.GetNumAtoms(),\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "manage_hydrogens",
+        "add_hs": true,
+        "add_coords": false
+      },
+      "kind": "script",
+      "label": "Add / Remove Hydrogens",
+      "origin": "custom:node_e3c0dae9",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        },
+        {
+          "id": "add_hs",
+          "name": "add_hs",
+          "dtype": "bool",
+          "description": "True = add explicit hydrogens, False = remove them",
+          "role": "param"
+        },
+        {
+          "id": "add_coords",
+          "name": "add_coords",
+          "dtype": "bool",
+          "description": "Give added hydrogens placeholder coordinates",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES after hydrogen handling"
+        },
+        {
+          "id": "molblock",
+          "name": "molblock",
+          "dtype": "string",
+          "description": "Mol block after hydrogen handling"
+        },
+        {
+          "id": "num_atoms",
+          "name": "num_atoms",
+          "dtype": "int",
+          "description": "Total atom count"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 1200,
+        "y": 0
+      }
+    },
+    {
+      "id": "filt",
+      "ref": "custom:node_2c13c464",
+      "title": "Screen Filter Catalogs",
+      "desc": "Screen for PAINS / reactive groups",
+      "params": {
+        "code": "def screen_filters(smiles=\"\", catalogs=\"PAINS,BRENK,NIH,ZINC\"):\n    from rdkit import Chem\n    from rdkit.Chem.FilterCatalog import FilterCatalog, FilterCatalogParams\n\n    catalog_map = {\n        \"PAINS\": FilterCatalogParams.FilterCatalogs.PAINS,\n        \"PAINS_A\": FilterCatalogParams.FilterCatalogs.PAINS_A,\n        \"PAINS_B\": FilterCatalogParams.FilterCatalogs.PAINS_B,\n        \"PAINS_C\": FilterCatalogParams.FilterCatalogs.PAINS_C,\n        \"BRENK\": FilterCatalogParams.FilterCatalogs.BRENK,\n        \"NIH\": FilterCatalogParams.FilterCatalogs.NIH,\n        \"ZINC\": FilterCatalogParams.FilterCatalogs.ZINC,\n        \"CHEMBL\": FilterCatalogParams.FilterCatalogs.CHEMBL,\n        \"ALL\": FilterCatalogParams.FilterCatalogs.ALL,\n    }\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    params = FilterCatalogParams()\n    selected = [c.strip().upper() for c in (catalogs or \"PAINS\").split(\",\") if c.strip()]\n    for name in selected:\n        if name not in catalog_map:\n            raise ValueError(f\"Unknown catalog: {name}. Valid: {sorted(catalog_map)}\")\n        params.AddCatalog(catalog_map[name])\n\n    catalog = FilterCatalog(params)\n    flags = []\n    for match in catalog.GetMatches(mol):\n        try:\n            scope = match.GetProp(\"Scope\")\n        except Exception:\n            scope = \"\"\n        try:\n            desc = match.GetDescription()\n        except Exception:\n            desc = \"\"\n        flags.append({\"catalog\": scope, \"description\": desc})\n\n    result = {\"flags\": flags, \"num_flags\": len(flags), \"passed\": len(flags) == 0}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "screen_filters",
+        "catalogs": "PAINS"
+      },
+      "kind": "script",
+      "label": "Screen Filter Catalogs",
+      "origin": "custom:node_2c13c464",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule to screen",
+          "role": "param"
+        },
+        {
+          "id": "catalogs",
+          "name": "catalogs",
+          "dtype": "string",
+          "description": "Comma-separated catalogs: PAINS, PAINS_A/B/C, BRENK, NIH, ZINC, CHEMBL or ALL",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "flags",
+          "name": "flags",
+          "dtype": "list",
+          "description": "Matched structural alerts: {catalog, description}"
+        },
+        {
+          "id": "num_flags",
+          "name": "num_flags",
+          "dtype": "int",
+          "description": "Number of alerts matched"
+        },
+        {
+          "id": "passed",
+          "name": "passed",
+          "dtype": "bool",
+          "description": "True when no structural alert matched"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 1500,
+        "y": 0
+      }
+    },
+    {
+      "id": "hash",
+      "ref": "custom:node_7ede0ef6",
+      "title": "Molecule Hash",
+      "desc": "Structural hashes for identity tracking",
+      "params": {
+        "code": "def molecule_hash(smiles=\"\"):\n    from rdkit import Chem\n    from rdkit.Chem import rdMolHash\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    hf = rdMolHash.HashFunction\n    hashes = {}\n    for name in (\"AnonymousGraph\", \"ElementGraph\", \"CanonicalSmiles\", \"MurckoScaffold\",\n                 \"ExtendedMurcko\", \"MolFormula\", \"Mesomer\", \"HetAtomTautomer\",\n                 \"HetAtomProtomer\", \"NetCharge\"):\n        try:\n            hashes[name] = rdMolHash.MolHash(mol, getattr(hf, name))\n        except Exception:\n            hashes[name] = \"\"\n\n    result = {\"hashes\": hashes}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "molecule_hash"
+      },
+      "kind": "script",
+      "label": "Molecule Hash",
+      "origin": "custom:node_7ede0ef6",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "hashes",
+          "name": "hashes",
+          "dtype": "dict",
+          "description": "Map of hash scheme to hash string: AnonymousGraph, ElementGraph, CanonicalSmiles, MurckoScaffold, ExtendedMurcko, MolFormula, Mesomer, HetAtomTautomer, HetAtomProtomer, NetCharge"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 1500,
+        "y": 216
+      }
+    },
+    {
+      "id": "build_rec",
+      "kind": "script",
+      "ref": "sys:script:python",
+      "label": "Build Curated Record",
+      "params": {
+        "code": "def build_record(smiles=\"\", name=\"\", flags=None, hashes=None):\n    import json\n    rec = {\"smiles\": smiles, \"name\": name or \"curated\", \"filter_flags\": list(flags or []), \"hashes\": dict(hashes or {})}\n    print(json.dumps(rec, indent=2, default=str))\n    return {\"records\": [rec]}",
+        "function_name": "build_record"
+      },
+      "tags": [],
+      "tunables": [],
+      "env": {},
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "",
+          "role": "param"
+        },
+        {
+          "id": "name",
+          "name": "name",
+          "dtype": "string",
+          "description": "",
+          "role": "param"
+        },
+        {
+          "id": "flags",
+          "name": "flags",
+          "dtype": "any",
+          "description": "",
+          "role": "data"
+        },
+        {
+          "id": "hashes",
+          "name": "hashes",
+          "dtype": "any",
+          "description": "",
+          "role": "data"
+        }
+      ],
+      "out": [
+        {
+          "id": "records",
+          "name": "records",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "description": "Adapter: assemble one curated record (smiles, name, filter flags, hashes) for the writer",
+      "title": "Build Curated Record",
+      "language": "python",
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 1800,
+        "y": 0
+      }
+    },
+    {
+      "id": "write",
+      "ref": "custom:node_8736ba60",
+      "title": "Write Molecule File",
+      "desc": "Export the curated record as SDF",
+      "params": {
+        "code": "def write_molecule_file(records=[], output_path=\"molecules.sdf\", smiles_key=\"smiles\", name_key=\"name\"):\n    import os\n    from rdkit import Chem\n\n    ext = os.path.splitext(output_path)[1].lower()\n    mols = []\n    for rec in records or []:\n        if isinstance(rec, str):\n            rec = {smiles_key: rec}\n        smi = rec.get(smiles_key) or rec.get(\"smiles\")\n        if not smi:\n            continue\n        mol = Chem.MolFromSmiles(smi)\n        if mol is None:\n            continue\n        if name_key and rec.get(name_key):\n            mol.SetProp(\"_Name\", str(rec[name_key]))\n        for k, v in rec.items():\n            if k in (smiles_key, \"smiles\", \"molblock\"):\n                continue\n            try:\n                mol.SetProp(str(k), str(v))\n            except Exception:\n                pass\n        mols.append(mol)\n\n    if ext in (\".sdf\", \".sd\"):\n        writer = Chem.SDWriter(output_path)\n        for m in mols:\n            writer.write(m)\n        writer.close()\n    else:\n        with open(output_path, \"w\") as f:\n            for m in mols:\n                name = m.GetProp(\"_Name\") if m.HasProp(\"_Name\") else \"\"\n                f.write(Chem.MolToSmiles(m) + (\" \" + name if name else \"\") + \"\\n\")\n\n    result = {\"output_path\": output_path, \"num_written\": len(mols)}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "write_molecule_file",
+        "output_path": "${WORKSPACE}/data/rdkit-dataset/results/medium/rd-m06/curated.sdf",
+        "smiles_key": "smiles",
+        "name_key": "name"
+      },
+      "kind": "script",
+      "label": "Write Molecule File",
+      "origin": "custom:node_8736ba60",
+      "language": "python",
+      "in": [
+        {
+          "id": "records",
+          "name": "records",
+          "dtype": "list",
+          "description": "List of SMILES strings or record dicts (each with a 'smiles' key)",
+          "role": "data"
+        },
+        {
+          "id": "output_path",
+          "name": "output_path",
+          "dtype": "file",
+          "description": "Destination path; .sdf writes an SD file, anything else writes SMILES lines",
+          "role": "sink"
+        },
+        {
+          "id": "smiles_key",
+          "name": "smiles_key",
+          "dtype": "string",
+          "description": "Record key that holds the SMILES value",
+          "role": "param"
+        },
+        {
+          "id": "name_key",
+          "name": "name_key",
+          "dtype": "string",
+          "description": "Record key that holds the molecule name",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "output_path",
+          "name": "output_path",
+          "dtype": "file",
+          "description": "Path that was written"
+        },
+        {
+          "id": "num_written",
+          "name": "num_written",
+          "dtype": "int",
+          "description": "Number of molecules written"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 2100,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "in_lib.value",
+      "to": "read_lib.file_path"
+    },
+    {
+      "from": "read_lib.records",
+      "to": "pick_mol.records"
+    },
+    {
+      "from": "read_lib.smiles_list",
+      "to": "pick_mol.smiles_list"
+    },
+    {
+      "from": "pick_mol.smiles",
+      "to": "std.smiles"
+    },
+    {
+      "from": "std.smiles",
+      "to": "hs.smiles"
+    },
+    {
+      "from": "hs.smiles",
+      "to": "filt.smiles"
+    },
+    {
+      "from": "hs.smiles",
+      "to": "hash.smiles"
+    },
+    {
+      "from": "pick_mol.name",
+      "to": "build_rec.name"
+    },
+    {
+      "from": "hs.smiles",
+      "to": "build_rec.smiles"
+    },
+    {
+      "from": "filt.flags",
+      "to": "build_rec.flags"
+    },
+    {
+      "from": "hash.hashes",
+      "to": "build_rec.hashes"
+    },
+    {
+      "from": "build_rec.records",
+      "to": "write.records"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

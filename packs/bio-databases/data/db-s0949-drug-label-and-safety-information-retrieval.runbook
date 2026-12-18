@@ -1,0 +1,106 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_8477456bb3544057",
+  "name": "db-s0949-drug-label-and-safety-information-retrieval",
+  "meta": {
+    "created": "2026-12-06T01:58:25.000Z",
+    "modified": "2026-12-06T01:58:25.000Z",
+    "author": "",
+    "tags": [
+      "database",
+      "short"
+    ]
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "id": "q_in",
+      "ref": "sys:data:string",
+      "title": "query_input",
+      "desc": "Input: clinical-trials search query",
+      "kind": "tool",
+      "label": "query_input",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "glioblastoma immunotherapy"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "lookup",
+      "ref": "custom:node_8d05263b",
+      "kind": "script",
+      "title": "ClinicalTrials.gov \u2014 Search",
+      "label": "ClinicalTrials.gov \u2014 Search",
+      "origin": "custom:node_8d05263b",
+      "language": "python",
+      "in": [
+        {
+          "id": "query",
+          "name": "query",
+          "dtype": "string",
+          "description": "Search query (e.g., \"BRCA1 breast cancer\")",
+          "role": "param"
+        },
+        {
+          "id": "max_results",
+          "name": "max_results",
+          "dtype": "int",
+          "description": "Max results",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "bool",
+          "description": "Whether the query succeeded"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "Raw result payload from ClinicalTrials.gov.search"
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "string",
+          "description": "Error message if the query failed"
+        }
+      ],
+      "params": {
+        "code": "def clinicaltrials_search(query='', max_results=10):\n    import json as _json\n    from app.routes.ai_chat_agent.bio_fetchers import execute_database_operation\n\n    kwargs = {}\n    kwargs[\"query\"] = query\n    kwargs[\"max_results\"] = int(max_results)\n\n    res = execute_database_operation(\"clinicaltrials\", \"search\", **kwargs)\n    result = {\n        \"success\": bool(res.get(\"success\")) if isinstance(res, dict) else False,\n        \"result\": res.get(\"result\", res) if isinstance(res, dict) else res,\n        \"error\": res.get(\"error\", \"\") if isinstance(res, dict) else \"unexpected result\",\n    }\n    print(_json.dumps(result, indent=2, default=str))\n    return result\n\n_kw = {k: globals()[k] for k in ('query', 'max_results') if k in globals()}\n_res = clinicaltrials_search(**_kw)\nglobals().update(_res if isinstance(_res, dict) else {'result': _res})\n",
+        "function_name": "clinicaltrials_search",
+        "max_results": 10
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      },
+      "desc": "ClinicalTrials.gov \u2014 Search"
+    }
+  ],
+  "edges": [
+    {
+      "from": "q_in.value",
+      "to": "lookup.query"
+    }
+  ]
+}

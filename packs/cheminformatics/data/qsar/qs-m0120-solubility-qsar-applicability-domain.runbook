@@ -1,0 +1,512 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a249ba4365944c9c",
+  "name": "qs-m0120-solubility-qsar-applicability-domain",
+  "meta": {
+    "created": "2026-12-06T05:01:13.445Z",
+    "modified": "2026-12-06T05:01:13.445Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Input: measured solubility table (SMILES + value)",
+      "id": "in_csv",
+      "params": {
+        "value": "${WORKSPACE}/data/rdkit-dataset/inputs/hit_series.csv"
+      },
+      "ref": "sys:data:string",
+      "title": "hit_series.csv",
+      "kind": "tool",
+      "label": "hit_series.csv",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Input: library to score under applicability-domain control",
+      "id": "in_query",
+      "params": {
+        "value": "${WORKSPACE}/data/rdkit-dataset/inputs/library_query.csv"
+      },
+      "ref": "sys:data:string",
+      "title": "library.smi",
+      "kind": "tool",
+      "label": "library.smi",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 138
+      }
+    },
+    {
+      "desc": "Read the measured compound table (row-count sanity check)",
+      "id": "read",
+      "ref": "custom:node_0fbab288",
+      "title": "Read Molecule File",
+      "kind": "script",
+      "label": "Read Molecule File",
+      "origin": "custom:node_0fbab288",
+      "language": "python",
+      "in": [
+        {
+          "id": "file_path",
+          "name": "file_path",
+          "dtype": "file",
+          "description": "Path to an .sdf/.sd, .smi, .csv or .tsv molecule file",
+          "role": "data"
+        },
+        {
+          "id": "smiles_column",
+          "name": "smiles_column",
+          "dtype": "string",
+          "description": "Header name of the SMILES column (CSV/TSV inputs)",
+          "role": "param"
+        },
+        {
+          "id": "name_column",
+          "name": "name_column",
+          "dtype": "string",
+          "description": "Header name of the name column (optional)",
+          "role": "param"
+        },
+        {
+          "id": "delimiter",
+          "name": "delimiter",
+          "dtype": "string",
+          "description": "Column delimiter override (e.g. ',' or tab); auto-detected from extension when empty",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "records",
+          "name": "records",
+          "dtype": "list",
+          "description": "List of record dicts: smiles + all properties from the file"
+        },
+        {
+          "id": "smiles_list",
+          "name": "smiles_list",
+          "dtype": "list",
+          "description": "Canonical SMILES for every record"
+        },
+        {
+          "id": "num_records",
+          "name": "num_records",
+          "dtype": "int",
+          "description": "Number of molecules read"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def read_molecule_file(file_path=\"\", smiles_column=\"smiles\", name_column=\"\", delimiter=\"\"):\n    import os\n    import csv\n    from rdkit import Chem\n\n    ext = os.path.splitext(file_path)[1].lower()\n    records = []\n\n    if ext in (\".sdf\", \".sd\"):\n        for mol in Chem.SDMolSupplier(file_path):\n            if mol is None:\n                continue\n            rec = mol.GetPropsAsDict()\n            rec[\"smiles\"] = Chem.MolToSmiles(mol)\n            rec[\"molblock\"] = Chem.MolToMolBlock(mol)\n            records.append(rec)\n    else:\n        with open(file_path, newline=\"\") as f:\n            lines = [ln for ln in f.read().splitlines() if ln.strip()]\n        if lines:\n            delim = delimiter\n            if not delim:\n                delim = \"\\t\" if ext == \".tsv\" else (\",\" if ext == \".csv\" else \" \")\n            if delim == \"\\\\t\":\n                delim = \"\\t\"\n            rows = list(csv.reader(lines, delimiter=delim))\n            header = None\n            if rows and smiles_column in [c.strip() for c in rows[0]]:\n                header = [c.strip() for c in rows[0]]\n                rows = rows[1:]\n            for row in rows:\n                if not row:\n                    continue\n                rec = {}\n                if header:\n                    rec = {header[i]: row[i] for i in range(min(len(header), len(row)))}\n                    smi = rec.get(smiles_column, row[0])\n                else:\n                    smi = row[0].strip()\n                    if len(row) > 1:\n                        rec[\"name\"] = row[1].strip()\n                mol = Chem.MolFromSmiles(smi)\n                if mol is None:\n                    continue\n                rec[\"smiles\"] = Chem.MolToSmiles(mol)\n                records.append(rec)\n\n    result = {\n        \"records\": records,\n        \"smiles_list\": [r[\"smiles\"] for r in records],\n        \"num_records\": len(records),\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "read_molecule_file"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Compute RDKit descriptors for the training set",
+      "id": "build",
+      "params": {
+        "code": "def qsar_descriptors(smiles=\"\", smiles_column=\"smiles\"):\n    import os\n    import pandas as pd\n    from rdkit import Chem\n    from rdkit.Chem import Descriptors, QED\n\n    def _smiles_list(s, col):\n        s = str(s).strip()\n        if os.path.isfile(s):\n            t = pd.read_csv(s, sep=None, engine=\"python\")\n            if col not in t.columns:\n                raise ValueError(f\"column '{col}' not in {s}; have {list(t.columns)}\")\n            return [str(x) for x in t[col].tolist()]\n        return [x.strip() for x in s.replace(\"\\n\", \",\").split(\",\") if x.strip()]\n\n    rows = []\n    bad = 0\n    for smi in _smiles_list(smiles, smiles_column):\n        mol = Chem.MolFromSmiles(smi)\n        if mol is None:\n            bad += 1\n            continue\n        rows.append({\n            \"smiles\": smi,\n            \"MW\": Descriptors.MolWt(mol),\n            \"LogP\": Descriptors.MolLogP(mol),\n            \"TPSA\": Descriptors.TPSA(mol),\n            \"HBD\": Descriptors.NumHDonors(mol),\n            \"HBA\": Descriptors.NumHAcceptors(mol),\n            \"RotB\": Descriptors.NumRotatableBonds(mol),\n            \"AromRings\": Descriptors.NumAromaticRings(mol),\n            \"Fsp3\": Descriptors.FractionCSP3(mol),\n            \"Charge\": Chem.GetFormalCharge(mol),\n            \"QED\": QED.qed(mol),\n        })\n    if not rows:\n        raise ValueError(\"No valid SMILES could be parsed\")\n\n    df = pd.DataFrame(rows)\n    result = {\"df\": df, \"num_molecules\": len(df), \"num_invalid\": bad}\n    import json as _json\n    print(_json.dumps({k: (f\"{v.shape[0]}x{v.shape[1]}\" if k == \"df\" else v) for k, v in result.items()}, indent=2, default=str))\n    return result",
+        "function_name": "qsar_descriptors",
+        "smiles_column": "smiles"
+      },
+      "ref": "custom:node_8dfa2437",
+      "title": "QSAR: Build Descriptors",
+      "kind": "script",
+      "label": "QSAR: Build Descriptors",
+      "origin": "custom:node_8dfa2437",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES list \u2014 comma/newline-separated string, or a path to a CSV/TSV file",
+          "role": "param"
+        },
+        {
+          "id": "smiles_column",
+          "name": "smiles_column",
+          "dtype": "string",
+          "description": "Column containing SMILES when smiles is a file path",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "df",
+          "name": "df",
+          "dtype": "table",
+          "description": "Descriptor table, one row per molecule"
+        },
+        {
+          "id": "num_molecules",
+          "name": "num_molecules",
+          "dtype": "int",
+          "description": "Molecules successfully parsed"
+        },
+        {
+          "id": "num_invalid",
+          "name": "num_invalid",
+          "dtype": "int",
+          "description": "SMILES that failed to parse"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 216
+      }
+    },
+    {
+      "desc": "Train RandomForest solubility QSAR on Morgan fingerprints",
+      "id": "train",
+      "params": {
+        "code": "def qsar_train(csv_path=\"\", smiles_column=\"smiles\", target_column=\"target\", model_type=\"rf\", task=\"regression\", fp_radius=2, fp_bits=2048, test_size=0.2, output_pickle=\"data/qsar/model.pkl\"):\n    import os, pickle\n    import numpy as np\n    import pandas as pd\n    from rdkit import Chem\n    from rdkit.Chem import rdFingerprintGenerator\n    from sklearn.ensemble import RandomForestRegressor, RandomForestClassifier, GradientBoostingRegressor, GradientBoostingClassifier\n    from sklearn.svm import SVR, SVC\n    from sklearn.model_selection import train_test_split\n    from sklearn.metrics import mean_squared_error, mean_absolute_error, r2_score, accuracy_score, f1_score, roc_auc_score\n\n    if not csv_path or not os.path.isfile(csv_path):\n        raise ValueError(f\"csv_path is not a file: {csv_path}\")\n    t = pd.read_csv(csv_path, sep=None, engine=\"python\")\n    for c in (smiles_column, target_column):\n        if c not in t.columns:\n            raise ValueError(f\"column '{c}' not in {csv_path}; have {list(t.columns)}\")\n\n    gen = rdFingerprintGenerator.GetMorganGenerator(radius=int(fp_radius), fpSize=int(fp_bits))\n    X, y, fps, kept = [], [], [], []\n    bad = 0\n    for smi, tgt in zip(t[smiles_column], t[target_column]):\n        mol = Chem.MolFromSmiles(str(smi))\n        if mol is None or pd.isna(tgt):\n            bad += 1\n            continue\n        fp = gen.GetFingerprint(mol)\n        X.append(np.array(fp)); y.append(tgt); fps.append(fp); kept.append(smi)\n    if len(X) < 10:\n        raise ValueError(f\"Only {len(X)} usable rows \u2014 need at least 10 (skipped {bad})\")\n    X = np.array(X); y = np.array(y)\n\n    mt = str(model_type).lower()\n    is_clf = str(task).lower() == \"classification\"\n    if is_clf:\n        model = {\"rf\": RandomForestClassifier, \"gbm\": GradientBoostingClassifier, \"svm\": SVC}.get(mt)\n        model = model(n_estimators=200, random_state=0) if mt in (\"rf\", \"gbm\") else SVC(probability=True, random_state=0)\n    else:\n        model = RandomForestRegressor(n_estimators=300, random_state=0) if mt == \"rf\" else (GradientBoostingRegressor(random_state=0) if mt == \"gbm\" else SVR())\n\n    Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=float(test_size), random_state=0)\n    model.fit(Xtr, ytr)\n    pred = model.predict(Xte)\n\n    if is_clf:\n        metrics = {\"accuracy\": float(accuracy_score(yte, pred)), \"f1\": float(f1_score(yte, pred, average=\"weighted\"))}\n        try:\n            metrics[\"roc_auc\"] = float(roc_auc_score(yte, model.predict_proba(Xte)[:, 1] if len(set(y)) == 2 else model.predict_proba(Xte), multi_class=\"ovr\"))\n        except Exception:\n            pass\n    else:\n        metrics = {\"r2\": float(r2_score(yte, pred)), \"rmse\": float(np.sqrt(mean_squared_error(yte, pred))), \"mae\": float(mean_absolute_error(yte, pred))}\n    metrics[\"skipped_rows\"] = bad\n\n    os.makedirs(os.path.dirname(os.path.abspath(output_pickle)) or \".\", exist_ok=True)\n    with open(output_pickle, \"wb\") as f:\n        pickle.dump({\"model\": model, \"train_fps\": fps, \"train_smiles\": kept, \"task\": task, \"fp_radius\": int(fp_radius), \"fp_bits\": int(fp_bits), \"target\": target_column}, f)\n\n    result = {\"model_pickle\": os.path.abspath(output_pickle), \"metrics\": metrics, \"num_train\": len(Xtr), \"num_test\": len(Xte)}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "qsar_train",
+        "csv_path": "${WORKSPACE}/data/rdkit-dataset/inputs/hit_series.csv",
+        "model_type": "rf",
+        "output_pickle": "${WORKSPACE}/data/qsar-results/qs-m0120/model.pkl",
+        "smiles_column": "smiles",
+        "target_column": "activity",
+        "task": "regression",
+        "test_size": 0.2
+      },
+      "ref": "custom:node_a34bfe4c",
+      "title": "QSAR: Train Model",
+      "kind": "script",
+      "label": "QSAR: Train Model",
+      "origin": "custom:node_a34bfe4c",
+      "language": "python",
+      "in": [
+        {
+          "id": "csv_path",
+          "name": "csv_path",
+          "dtype": "file",
+          "description": "CSV/TSV with a SMILES column and a numeric/binary target column",
+          "role": "sink"
+        },
+        {
+          "id": "smiles_column",
+          "name": "smiles_column",
+          "dtype": "string",
+          "description": "Name of the SMILES column",
+          "role": "param"
+        },
+        {
+          "id": "target_column",
+          "name": "target_column",
+          "dtype": "string",
+          "description": "Name of the property/activity column to predict",
+          "role": "param"
+        },
+        {
+          "id": "model_type",
+          "name": "model_type",
+          "dtype": "string",
+          "description": "rf | gbm | svm \u2014 RandomForest, GradientBoosting, or Support Vector Machine",
+          "role": "param"
+        },
+        {
+          "id": "task",
+          "name": "task",
+          "dtype": "string",
+          "description": "regression | classification",
+          "role": "param"
+        },
+        {
+          "id": "fp_radius",
+          "name": "fp_radius",
+          "dtype": "int",
+          "description": "Morgan fingerprint radius",
+          "role": "param"
+        },
+        {
+          "id": "fp_bits",
+          "name": "fp_bits",
+          "dtype": "int",
+          "description": "Fingerprint size in bits",
+          "role": "param"
+        },
+        {
+          "id": "test_size",
+          "name": "test_size",
+          "dtype": "float",
+          "description": "Fraction held out for evaluation, e.g. 0.2",
+          "role": "param"
+        },
+        {
+          "id": "output_pickle",
+          "name": "output_pickle",
+          "dtype": "string",
+          "description": "",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "model_pickle",
+          "name": "model_pickle",
+          "dtype": "file",
+          "description": "Pickled {model, fingerprints, metadata} \u2014 feed to Predict / Importance / Applicability nodes"
+        },
+        {
+          "id": "metrics",
+          "name": "metrics",
+          "dtype": "dict",
+          "description": "Held-out metrics (R\u00b2/RMSE/MAE or accuracy/F1/ROC-AUC)"
+        },
+        {
+          "id": "num_train",
+          "name": "num_train",
+          "dtype": "int",
+          "description": "Training-set size"
+        },
+        {
+          "id": "num_test",
+          "name": "num_test",
+          "dtype": "int",
+          "description": "Test-set size"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 276
+      }
+    },
+    {
+      "desc": "Flag library compounds outside the model's training space",
+      "id": "ad",
+      "params": {
+        "code": "def qsar_applicability(model_pickle=\"\", smiles=\"\", smiles_column=\"smiles\", threshold=0.3):\n    import os, pickle\n    import numpy as np\n    import pandas as pd\n    from rdkit import Chem, DataStructs\n    from rdkit.Chem import rdFingerprintGenerator\n\n    if not os.path.isfile(model_pickle):\n        raise ValueError(f\"model_pickle is not a file: {model_pickle}\")\n    with open(model_pickle, \"rb\") as f:\n        bundle = pickle.load(f)\n    train_fps = bundle.get(\"train_fps\")\n    if not train_fps:\n        raise ValueError(\"model pickle has no training fingerprints\")\n    gen = rdFingerprintGenerator.GetMorganGenerator(radius=bundle.get(\"fp_radius\", 2), fpSize=bundle.get(\"fp_bits\", 2048))\n\n    s = str(smiles).strip()\n    if os.path.isfile(s):\n        t = pd.read_csv(s, sep=None, engine=\"python\")\n        smi_list = [str(x) for x in t[smiles_column].tolist()]\n    else:\n        smi_list = [x.strip() for x in s.replace(\"\\n\", \",\").split(\",\") if x.strip()]\n\n    thr = float(threshold)\n    rows = []\n    for smi in smi_list:\n        mol = Chem.MolFromSmiles(smi)\n        if mol is None:\n            continue\n        sim = max(DataStructs.BulkTanimotoSimilarity(gen.GetFingerprint(mol), train_fps))\n        rows.append({\"smiles\": smi, \"max_tanimoto\": float(sim), \"in_domain\": bool(sim >= thr)})\n    if not rows:\n        raise ValueError(\"No valid SMILES could be parsed\")\n\n    df = pd.DataFrame(rows)\n    n_in = int(df[\"in_domain\"].sum())\n    result = {\"df\": df, \"in_domain\": n_in, \"out_domain\": int(len(df) - n_in)}\n    import json as _json\n    print(_json.dumps({k: (f\"{v.shape[0]}x{v.shape[1]}\" if k == \"df\" else v) for k, v in result.items()}, indent=2, default=str))\n    return result",
+        "function_name": "qsar_applicability",
+        "threshold": 0.4,
+        "smiles_column": "smiles"
+      },
+      "ref": "custom:node_7fea40d1",
+      "title": "QSAR: Applicability Domain",
+      "kind": "script",
+      "label": "QSAR: Applicability Domain",
+      "origin": "custom:node_7fea40d1",
+      "language": "python",
+      "in": [
+        {
+          "id": "model_pickle",
+          "name": "model_pickle",
+          "dtype": "file",
+          "description": "Pickled model from QSAR: Train Model (contains training fingerprints)",
+          "role": "data"
+        },
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES list \u2014 comma/newline-separated string, or a path to a CSV/TSV file",
+          "role": "param"
+        },
+        {
+          "id": "smiles_column",
+          "name": "smiles_column",
+          "dtype": "string",
+          "description": "Column containing SMILES when smiles is a file path",
+          "role": "param"
+        },
+        {
+          "id": "threshold",
+          "name": "threshold",
+          "dtype": "float",
+          "description": "Max-Tanimoto cutoff below which a molecule is 'out of domain' (typ. 0.3)",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "df",
+          "name": "df",
+          "dtype": "table",
+          "description": "SMILES + max similarity + in_domain flag"
+        },
+        {
+          "id": "in_domain",
+          "name": "in_domain",
+          "dtype": "int",
+          "description": "Molecules inside the applicability domain"
+        },
+        {
+          "id": "out_domain",
+          "name": "out_domain",
+          "dtype": "int",
+          "description": "Molecules outside it \u2014 predictions unreliable"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 432
+      }
+    },
+    {
+      "desc": "Predict solubility for the library",
+      "id": "predict",
+      "ref": "custom:node_7dec1531",
+      "title": "QSAR: Predict",
+      "kind": "script",
+      "label": "QSAR: Predict",
+      "origin": "custom:node_7dec1531",
+      "language": "python",
+      "in": [
+        {
+          "id": "model_pickle",
+          "name": "model_pickle",
+          "dtype": "file",
+          "description": "Pickled model from QSAR: Train Model",
+          "role": "data"
+        },
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES list \u2014 comma/newline-separated string, or a path to a CSV/TSV file",
+          "role": "param"
+        },
+        {
+          "id": "smiles_column",
+          "name": "smiles_column",
+          "dtype": "string",
+          "description": "Column containing SMILES when smiles is a file path",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "df",
+          "name": "df",
+          "dtype": "table",
+          "description": "SMILES + predicted value (+ class probability for classifiers)"
+        },
+        {
+          "id": "num_molecules",
+          "name": "num_molecules",
+          "dtype": "int",
+          "description": "Molecules predicted"
+        },
+        {
+          "id": "num_invalid",
+          "name": "num_invalid",
+          "dtype": "int",
+          "description": "SMILES that failed to parse"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def qsar_predict(model_pickle=\"\", smiles=\"\", smiles_column=\"smiles\"):\n    import os, pickle\n    import numpy as np\n    import pandas as pd\n    from rdkit import Chem\n    from rdkit.Chem import rdFingerprintGenerator\n\n    if not os.path.isfile(model_pickle):\n        raise ValueError(f\"model_pickle is not a file: {model_pickle}\")\n    with open(model_pickle, \"rb\") as f:\n        bundle = pickle.load(f)\n    model, task = bundle[\"model\"], bundle.get(\"task\", \"regression\")\n    gen = rdFingerprintGenerator.GetMorganGenerator(radius=bundle.get(\"fp_radius\", 2), fpSize=bundle.get(\"fp_bits\", 2048))\n\n    s = str(smiles).strip()\n    if os.path.isfile(s):\n        t = pd.read_csv(s, sep=None, engine=\"python\")\n        smi_list = [str(x) for x in t[smiles_column].tolist()]\n    else:\n        smi_list = [x.strip() for x in s.replace(\"\\n\", \",\").split(\",\") if x.strip()]\n\n    rows, bad = [], 0\n    for smi in smi_list:\n        mol = Chem.MolFromSmiles(smi)\n        if mol is None:\n            bad += 1\n            continue\n        x = np.array(gen.GetFingerprint(mol)).reshape(1, -1)\n        row = {\"smiles\": smi, \"prediction\": float(model.predict(x)[0])}\n        if str(task) == \"classification\" and hasattr(model, \"predict_proba\"):\n            row[\"probability\"] = float(model.predict_proba(x)[0].max())\n        rows.append(row)\n    if not rows:\n        raise ValueError(\"No valid SMILES could be parsed\")\n\n    df = pd.DataFrame(rows)\n    result = {\"df\": df, \"num_molecules\": len(df), \"num_invalid\": bad}\n    import json as _json\n    print(_json.dumps({k: (f\"{v.shape[0]}x{v.shape[1]}\" if k == \"df\" else v) for k, v in result.items()}, indent=2, default=str))\n    return result",
+        "function_name": "qsar_predict",
+        "smiles_column": "smiles"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 648
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "in_csv.value",
+      "to": "read.file_path"
+    },
+    {
+      "from": "in_csv.value",
+      "to": "build.smiles"
+    },
+    {
+      "from": "train.model_pickle",
+      "to": "ad.model_pickle"
+    },
+    {
+      "from": "in_query.value",
+      "to": "ad.smiles"
+    },
+    {
+      "from": "train.model_pickle",
+      "to": "predict.model_pickle"
+    },
+    {
+      "from": "in_query.value",
+      "to": "predict.smiles"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

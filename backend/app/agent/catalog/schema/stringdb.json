@@ -1,0 +1,1 @@
+{"base_url": "https://string-db.org/api", "endpoints": ["/json/network", "/json/interaction_partners", "/tsv/noa", "/json/resolve"], "parameters": ["identifiers", "species", "required_score", "limit"], "note": "Use species NCBI taxonomy ID (9606 for human)"}

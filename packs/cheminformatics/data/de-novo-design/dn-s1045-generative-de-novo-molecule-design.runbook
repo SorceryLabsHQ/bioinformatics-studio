@@ -1,0 +1,509 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a24bf0af1439969f",
+  "name": "dn-s1045-generative-de-novo-molecule-design",
+  "meta": {
+    "created": "2026-12-06T15:19:54.388Z",
+    "modified": "2026-12-06T15:19:54.388Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "POI-ligand warhead SMILES (placeholder \u2014 replace with your series' warhead)",
+      "id": "wh1",
+      "params": {
+        "value": "O=C(Nc1ccc(F)cc1)c1ccncc1"
+      },
+      "ref": "sys:data:string",
+      "title": "input_warhead1_smiles",
+      "kind": "tool",
+      "label": "input_warhead1_smiles",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "E3-ligand warhead SMILES (placeholder \u2014 replace with your E3 ligand)",
+      "id": "wh2",
+      "params": {
+        "value": "CC(C)Nc1ccc(O)cc1"
+      },
+      "ref": "sys:data:string",
+      "title": "input_warhead2_smiles",
+      "kind": "tool",
+      "label": "input_warhead2_smiles",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 138
+      }
+    },
+    {
+      "desc": "OpenBioMed linker design connecting the two warheads into PROTAC candidates",
+      "id": "linker",
+      "params": {
+        "code": "def openbiomed_linker_design(warhead1_smiles='', warhead2_smiles='', linker_hint='', text_prompt='small druglike molecule', n_samples=4, num_beams=2, max_length=512, model_name='molt5', base_model_path='', checkpoint_path='', allow_download=False, dry_run=True, device='cpu', out_candidates='openbiomed_candidates.csv', out_report='openbiomed_generation_report.json'):\n    import os,json\n    import pandas as pd\n    if model_name not in ('molt5','biot5','biot5_plus'): raise ValueError('model_name must be molt5, biot5, or biot5_plus')\n    if int(n_samples)<1 or int(num_beams)<1 or int(max_length)<8: raise ValueError('n_samples/num_beams must be positive and max_length at least 8')\n    if device!='cpu' and not str(device).startswith('cuda'): raise ValueError('device must be cpu or cuda:*')\n    if not text_prompt.strip(): raise ValueError('text_prompt must not be empty')\n\n    def _out(path):\n        p=path if os.path.isabs(str(path)) else os.path.join(os.environ.get('SORCERY_WORK_DIR','.'),str(path))\n        os.makedirs(os.path.dirname(os.path.abspath(p)),exist_ok=True)\n        return os.path.abspath(p)\n    def _parse_smiles(smiles):\n        try:\n            from rdkit import Chem\n        except ImportError as exc: raise ImportError('rdkit is required even for validation of generated molecules') from exc\n        mol=Chem.MolFromSmiles(str(smiles))\n        if mol is None: return None,''\n        return mol,Chem.MolToSmiles(mol,canonical=True)\n    def _preflight(base_model_path,checkpoint_path,allow_download,dry_run):\n        if dry_run: return 'dry_run_no_checkpoint' if not checkpoint_path else 'dry_run_checkpoint_present'\n        if checkpoint_path and not os.path.isfile(checkpoint_path): raise ValueError('checkpoint_path does not exist: '+str(checkpoint_path))\n        if base_model_path and not os.path.isdir(base_model_path): raise ValueError('base_model_path does not exist or is not a directory: '+str(base_model_path))\n        if not base_model_path and not bool(allow_download):\n            raise ValueError('base_model_path is required for non-dry-run inference. OpenBioMed otherwise downloads base weights from Hugging Face automatically; pass allow_download=true only if that network download is intended.')\n        return 'ready'\n    def _write_override(path,base_model_path,num_beams,max_length):\n        with open(path,'w') as h:\n            h.write('model:\\n')\n            if base_model_path: h.write('  hf_model_name_or_path: '+base_model_path+'\\n')\n            h.write('  predict:\\n    num_beams: '+str(int(num_beams))+'\\n    max_length: '+str(int(max_length))+'\\n')\n    def _run_generation(prompts,model_name,base_model_path,checkpoint_path,num_beams,max_length,device):\n        try:\n            import torch\n        except ImportError as exc: raise ImportError('torch is required for OpenBioMed inference; install with CPU wheels first as in install.sh') from exc\n        try:\n            from open_biomed.core.pipeline import InferencePipeline\n            from open_biomed.data import Text\n        except ImportError as exc: raise ImportError('open_biomed and its torch/PyG dependency chain are required for non-dry-run inference') from exc\n        os.makedirs('tmp',exist_ok=True)\n        cfgp=os.path.abspath('openbiomed_generation_override.yaml')\n        _write_override(cfgp,base_model_path,num_beams,max_length)\n        pipe=InferencePipeline(task='text_guided_molecule_generation',model=model_name,model_ckpt=checkpoint_path or None,additional_config=cfgp,device=device,retry_limit=1)\n        texts=[Text.from_str(p) for p in prompts]\n        outputs,files=pipe.run(batch_size=max(1,min(8,len(prompts))),text=texts)\n        rows=[]\n        for i,out in enumerate(outputs):\n            raw=''\n            if out is None: raw=''\n            elif hasattr(out,'smiles'): raw=str(out.smiles or '')\n            else: raw=str(out)\n            rows.append({'sample_index':i,'raw_output':raw,'artifact_file':str(files[i]) if i<len(files) else ''})\n        return rows\n    def _validate_rows(rows):\n        import math\n        out=[]\n        nvalid=0\n        for row in rows:\n            mol,canon=_parse_smiles(row.get('raw_output',''))\n            r=dict(row); r['smiles']=canon; r['valid']=bool(mol is not None and canon)\n            if r['valid']: nvalid+=1\n            out.append(r)\n        return out,nvalid\n\n    progress(10,'preparing generation request')\n    m1,c1=_parse_smiles(warhead1_smiles)\n    m2,c2=_parse_smiles(warhead2_smiles)\n    if m1 is None or m2 is None: raise ValueError('warhead1_smiles and warhead2_smiles must both be valid RDKit SMILES')\n    hint=(' with linker characteristics '+linker_hint) if linker_hint else ''\n    prompt=(text_prompt.strip()+'; design a PROTAC-style linker joining warhead '+c1+' and warhead '+c2+hint).strip()\n    rows=[{'generation_mode':'prompt_mediated_linker_design','warhead1_smiles':c1,'warhead2_smiles':c2,'linker_hint':linker_hint}]\n    state=_preflight(base_model_path,checkpoint_path,allow_download,dry_run)\n    generated=[]\n    if not bool(dry_run):\n        progress(35,'running checkpoint-specified OpenBioMed inference')\n        generated=_run_generation([prompt]*int(n_samples),model_name,base_model_path,checkpoint_path,num_beams,max_length,device)\n    else:\n        generated=[{'sample_index':i,'raw_output':'','artifact_file':''} for i in range(int(n_samples))]\n    for row in generated: row.update(rows[0] if rows else {})\n    valid,nvalid=_validate_rows(generated)\n    n_dual_matches=0\n    if not bool(dry_run):\n        from rdkit import Chem\n        q1=Chem.MolFromSmiles(warhead1_smiles); q2=Chem.MolFromSmiles(warhead2_smiles)\n        for row in valid:\n            mm=Chem.MolFromSmiles(row['smiles']) if row['valid'] else None\n            row['contains_warhead1']=bool(mm is not None and q1 is not None and mm.HasSubstructMatch(q1))\n            row['contains_warhead2']=bool(mm is not None and q2 is not None and mm.HasSubstructMatch(q2))\n            row['contains_both_warheads']=bool(row['contains_warhead1'] and row['contains_warhead2'])\n            n_dual_matches += int(row['contains_both_warheads'])\n    extra_validation=[]\n    for row in valid:\n        row['validation_note']='valid generated molecule sample' if row['valid'] else 'invalid or empty generated SMILES retained in ledger'\n    cp,rp=map(_out,(out_candidates,out_report))\n    tab=pd.DataFrame(valid)\n    tab.to_csv(cp,index=False)\n    result={'candidates':cp,'report':rp,'status':state if bool(dry_run) else 'ok','n_requested':int(n_samples),'n_returned':int(len(valid)),'n_valid':int(nvalid),'n_dual_warhead_matches':int(n_dual_matches),'valid_fraction':float(nvalid/len(valid)) if valid else 0.0,'model_name':model_name,'checkpoint_path':checkpoint_path,'base_model_path':base_model_path,'device':device,'dry_run':bool(dry_run),'prompt':prompt,'capability_note':'OpenBioMed inspected source has no dedicated PROTAC linker-design model. This node uses prompt-mediated text-guided generation and RDKit warhead-substructure validation; outputs are hypotheses only.'}\n    with open(rp,'w') as h: json.dump(result,h,indent=2)\n    print(json.dumps(result,indent=2,default=str))\n    return result\n",
+        "function_name": "openbiomed_linker_design",
+        "allow_download": false,
+        "device": "cpu",
+        "n_samples": 500,
+        "out_candidates": "${WORKSPACE}/results/dn-s1045/linker_candidates.csv",
+        "out_report": "${WORKSPACE}/results/dn-s1045/generation_report.md",
+        "text_prompt": "design linkers connecting the two warheads for a PROTAC candidate"
+      },
+      "ref": "custom:node_ob0004",
+      "title": "Generation: Linker Design",
+      "kind": "script",
+      "label": "Generation: Linker Design",
+      "origin": "custom:node_ob0004",
+      "language": "python",
+      "in": [
+        {
+          "id": "warhead1_smiles",
+          "name": "warhead1_smiles",
+          "dtype": "string",
+          "description": "first warhead SMILES",
+          "role": "param"
+        },
+        {
+          "id": "warhead2_smiles",
+          "name": "warhead2_smiles",
+          "dtype": "string",
+          "description": "second warhead SMILES",
+          "role": "param"
+        },
+        {
+          "id": "linker_hint",
+          "name": "linker_hint",
+          "dtype": "string",
+          "description": "desired linker characteristics",
+          "role": "param"
+        },
+        {
+          "id": "text_prompt",
+          "name": "text_prompt",
+          "dtype": "string",
+          "description": "base molecule design instruction",
+          "role": "param"
+        },
+        {
+          "id": "n_samples",
+          "name": "n_samples",
+          "dtype": "int",
+          "description": "number of generations",
+          "role": "param"
+        },
+        {
+          "id": "num_beams",
+          "name": "num_beams",
+          "dtype": "int",
+          "description": "beam count",
+          "role": "param"
+        },
+        {
+          "id": "max_length",
+          "name": "max_length",
+          "dtype": "int",
+          "description": "maximum generated length",
+          "role": "param"
+        },
+        {
+          "id": "model_name",
+          "name": "model_name",
+          "dtype": "string",
+          "description": "molt5, biot5, or biot5_plus",
+          "role": "param"
+        },
+        {
+          "id": "base_model_path",
+          "name": "base_model_path",
+          "dtype": "file",
+          "description": "local base model directory",
+          "role": "sink"
+        },
+        {
+          "id": "checkpoint_path",
+          "name": "checkpoint_path",
+          "dtype": "file",
+          "description": "fine-tuned checkpoint",
+          "role": "sink"
+        },
+        {
+          "id": "allow_download",
+          "name": "allow_download",
+          "dtype": "bool",
+          "description": "allow network model download",
+          "role": "param"
+        },
+        {
+          "id": "dry_run",
+          "name": "dry_run",
+          "dtype": "bool",
+          "description": "skip inference",
+          "role": "param"
+        },
+        {
+          "id": "device",
+          "name": "device",
+          "dtype": "string",
+          "description": "cpu or cuda",
+          "role": "param"
+        },
+        {
+          "id": "out_candidates",
+          "name": "out_candidates",
+          "dtype": "file",
+          "description": "candidate CSV",
+          "role": "sink"
+        },
+        {
+          "id": "out_report",
+          "name": "out_report",
+          "dtype": "file",
+          "description": "report JSON",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "candidates",
+          "name": "candidates",
+          "dtype": "file",
+          "description": "candidate table"
+        },
+        {
+          "id": "report",
+          "name": "report",
+          "dtype": "file",
+          "description": "generation report"
+        },
+        {
+          "id": "status",
+          "name": "status",
+          "dtype": "string",
+          "description": "run status"
+        },
+        {
+          "id": "n_requested",
+          "name": "n_requested",
+          "dtype": "int",
+          "description": "requested samples"
+        },
+        {
+          "id": "n_returned",
+          "name": "n_returned",
+          "dtype": "int",
+          "description": "returned rows"
+        },
+        {
+          "id": "n_valid",
+          "name": "n_valid",
+          "dtype": "int",
+          "description": "valid molecules"
+        },
+        {
+          "id": "n_dual_warhead_matches",
+          "name": "n_dual_warhead_matches",
+          "dtype": "int",
+          "description": "valid molecules containing both warheads"
+        },
+        {
+          "id": "valid_fraction",
+          "name": "valid_fraction",
+          "dtype": "float",
+          "description": "valid fraction"
+        },
+        {
+          "id": "model_name",
+          "name": "model_name",
+          "dtype": "string",
+          "description": "model used"
+        },
+        {
+          "id": "checkpoint_path",
+          "name": "checkpoint_path",
+          "dtype": "file",
+          "description": "checkpoint path"
+        },
+        {
+          "id": "base_model_path",
+          "name": "base_model_path",
+          "dtype": "file",
+          "description": "base model path"
+        },
+        {
+          "id": "device",
+          "name": "device",
+          "dtype": "string",
+          "description": "device"
+        },
+        {
+          "id": "dry_run",
+          "name": "dry_run",
+          "dtype": "bool",
+          "description": "dry-run flag"
+        },
+        {
+          "id": "prompt",
+          "name": "prompt",
+          "dtype": "string",
+          "description": "full prompt"
+        },
+        {
+          "id": "capability_note",
+          "name": "capability_note",
+          "dtype": "string",
+          "description": "capability limitation"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "mol",
+          "name": "mol",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "rows",
+          "name": "rows",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "out",
+          "name": "out",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "nvalid",
+          "name": "nvalid",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Validate, standardize and deduplicate the generated candidates with RDKit",
+      "id": "validate",
+      "params": {
+        "code": "def openbiomed_validate_standardize(candidates_csv='', smiles_column='smiles', neutralize=True, strip_fragments=True, deduplicate=True, out_valid='validated_molecules.csv', out_invalid='invalid_molecules.csv', out_report='validation_report.json'):\n    import os,json\n    import pandas as pd\n    try:\n        from rdkit import Chem\n        from rdkit.Chem.MolStandardize import rdMolStandardize\n    except ImportError as exc: raise ImportError('rdkit is required for molecule validation') from exc\n    def _out(path):\n        p=path if os.path.isabs(str(path)) else os.path.join(os.environ.get('SORCERY_WORK_DIR','.'),str(path))\n        os.makedirs(os.path.dirname(os.path.abspath(p)),exist_ok=True)\n        return os.path.abspath(p)\n    if not candidates_csv or not os.path.isfile(candidates_csv): raise ValueError('candidates_csv is required and must exist: '+str(candidates_csv))\n    tab=pd.read_csv(candidates_csv)\n    if smiles_column not in tab.columns: raise ValueError('smiles_column not present in candidates_csv: '+smiles_column)\n    rows=[]; invalid=[]\n    uncharger=rdMolStandardize.Uncharger()\n    for i,row in tab.iterrows():\n        raw=str(row[smiles_column])\n        rec=row.to_dict(); rec['input_index']=int(i); rec['input_smiles']=raw\n        mol=Chem.MolFromSmiles(raw)\n        if mol is None:\n            rec.update({'valid':False,'standardized_smiles':'','canonical_smiles':'','failure_reason':'RDKit MolFromSmiles returned None'}); invalid.append(rec); rows.append(rec); continue\n        try:\n            std=rdMolStandardize.Cleanup(mol)\n            if bool(strip_fragments): std=rdMolStandardize.FragmentParent(std)\n            if bool(neutralize): std=uncharger.uncharge(std)\n            canon=Chem.MolToSmiles(std,canonical=True)\n            rec.update({'valid':bool(canon),'standardized_smiles':canon,'canonical_smiles':canon,'failure_reason':''})\n        except Exception as exc:\n            rec.update({'valid':False,'standardized_smiles':'','canonical_smiles':'','failure_reason':'standardization failed: '+str(exc)}); invalid.append(rec)\n        rows.append(rec)\n    alltab=pd.DataFrame(rows)\n    validtab=alltab[alltab.valid].copy()\n    before=len(validtab); duplicates=0\n    if bool(deduplicate) and len(validtab):\n        validtab['duplicate_of_first']=validtab.duplicated('canonical_smiles',keep='first')\n        duplicates=int(validtab.duplicate_of_first.sum())\n        validtab=validtab[~validtab.duplicate_of_first].copy()\n    else: validtab['duplicate_of_first']=False\n    invtab=pd.DataFrame(invalid)\n    vp,ip,rp=map(_out,(out_valid,out_invalid,out_report))\n    validtab.to_csv(vp,index=False); invtab.to_csv(ip,index=False)\n    result={'valid':vp,'invalid':ip,'report':rp,'status':'ok','n_input':int(len(tab)),'n_valid_input':int(before),'n_valid_unique':int(len(validtab)),'n_invalid':int(len(invalid)),'n_duplicates_removed':int(duplicates),'valid_fraction':float(before/len(tab)) if len(tab) else 0.0,'neutralize':bool(neutralize),'strip_fragments':bool(strip_fragments)}\n    with open(rp,'w') as h: json.dump(result,h,indent=2)\n    print(json.dumps(result,indent=2,default=str))\n    return result\n",
+        "function_name": "openbiomed_validate_standardize",
+        "deduplicate": true,
+        "neutralize": true,
+        "out_invalid": "${WORKSPACE}/results/dn-s1045/invalid_smiles.csv",
+        "out_report": "${WORKSPACE}/results/dn-s1045/validation_report.md",
+        "out_valid": "${WORKSPACE}/results/dn-s1045/valid_candidates.csv",
+        "smiles_column": "smiles",
+        "strip_fragments": true
+      },
+      "ref": "custom:node_ob0002",
+      "title": "Generation: Validate + Standardize",
+      "kind": "script",
+      "label": "Generation: Validate + Standardize",
+      "origin": "custom:node_ob0002",
+      "language": "python",
+      "in": [
+        {
+          "id": "candidates_csv",
+          "name": "candidates_csv",
+          "dtype": "file",
+          "description": "candidate CSV with a SMILES column",
+          "role": "data"
+        },
+        {
+          "id": "smiles_column",
+          "name": "smiles_column",
+          "dtype": "string",
+          "description": "SMILES column name",
+          "role": "param"
+        },
+        {
+          "id": "neutralize",
+          "name": "neutralize",
+          "dtype": "bool",
+          "description": "uncharge neutralizable molecules",
+          "role": "param"
+        },
+        {
+          "id": "strip_fragments",
+          "name": "strip_fragments",
+          "dtype": "bool",
+          "description": "retain the largest/fragment parent",
+          "role": "param"
+        },
+        {
+          "id": "deduplicate",
+          "name": "deduplicate",
+          "dtype": "bool",
+          "description": "deduplicate canonical standardized SMILES",
+          "role": "param"
+        },
+        {
+          "id": "out_valid",
+          "name": "out_valid",
+          "dtype": "file",
+          "description": "validated molecule CSV",
+          "role": "sink"
+        },
+        {
+          "id": "out_invalid",
+          "name": "out_invalid",
+          "dtype": "file",
+          "description": "invalid ledger CSV",
+          "role": "sink"
+        },
+        {
+          "id": "out_report",
+          "name": "out_report",
+          "dtype": "file",
+          "description": "validation report JSON",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "valid",
+          "name": "valid",
+          "dtype": "file",
+          "description": "valid standardized molecules"
+        },
+        {
+          "id": "invalid",
+          "name": "invalid",
+          "dtype": "file",
+          "description": "invalid molecule ledger"
+        },
+        {
+          "id": "report",
+          "name": "report",
+          "dtype": "file",
+          "description": "validation report"
+        },
+        {
+          "id": "status",
+          "name": "status",
+          "dtype": "string",
+          "description": "validation status"
+        },
+        {
+          "id": "n_input",
+          "name": "n_input",
+          "dtype": "int",
+          "description": "input rows"
+        },
+        {
+          "id": "n_valid_input",
+          "name": "n_valid_input",
+          "dtype": "int",
+          "description": "valid before deduplication"
+        },
+        {
+          "id": "n_valid_unique",
+          "name": "n_valid_unique",
+          "dtype": "int",
+          "description": "valid unique molecules"
+        },
+        {
+          "id": "n_invalid",
+          "name": "n_invalid",
+          "dtype": "int",
+          "description": "invalid rows"
+        },
+        {
+          "id": "n_duplicates_removed",
+          "name": "n_duplicates_removed",
+          "dtype": "int",
+          "description": "duplicates removed"
+        },
+        {
+          "id": "valid_fraction",
+          "name": "valid_fraction",
+          "dtype": "float",
+          "description": "input valid fraction"
+        },
+        {
+          "id": "neutralize",
+          "name": "neutralize",
+          "dtype": "bool",
+          "description": "neutralization applied"
+        },
+        {
+          "id": "strip_fragments",
+          "name": "strip_fragments",
+          "dtype": "bool",
+          "description": "fragment stripping applied"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "wh1.value",
+      "to": "linker.warhead1_smiles"
+    },
+    {
+      "from": "wh2.value",
+      "to": "linker.warhead2_smiles"
+    },
+    {
+      "from": "linker.candidates",
+      "to": "validate.candidates_csv"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

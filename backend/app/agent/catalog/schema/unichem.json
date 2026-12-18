@@ -1,0 +1,1 @@
+{"base_url": "https://www.ebi.ac.uk/unichem/api/v1", "endpoints": ["/compounds", "/sources", "/connectivity"], "note": "POST for compound/connectivity searches, GET for sources"}

@@ -1,0 +1,248 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a248a857099c4a75",
+  "name": "db-s06-ensembl-symbol-sequence",
+  "meta": {
+    "created": "2026-12-06T00:02:01.609Z",
+    "modified": "2026-12-06T00:02:01.609Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "id": "symbol_in",
+      "ref": "sys:data:string",
+      "title": "gene_symbol",
+      "desc": "Human gene symbol to resolve in Ensembl",
+      "params": {
+        "value": "BRCA1"
+      },
+      "kind": "tool",
+      "label": "gene_symbol",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "lookup",
+      "ref": "custom:node_5467fbea",
+      "title": "Ensembl \u2014 Lookup Symbol",
+      "desc": "Resolve the gene symbol to an Ensembl ID",
+      "params": {
+        "code": "def ensembl_lookup_symbol(species='', symbol='', expand=False):\n    import json as _json\n    from app.routes.ai_chat_agent.bio_fetchers import execute_database_operation\n\n    kwargs = {}\n    kwargs[\"species\"] = species\n    kwargs[\"symbol\"] = symbol\n    kwargs[\"expand\"] = expand if isinstance(expand, bool) else str(expand).strip().lower() in (\"1\", \"true\", \"yes\", \"on\")\n\n    res = execute_database_operation(\"ensembl\", \"lookup_symbol\", **kwargs)\n    result = {\n        \"success\": bool(res.get(\"success\")) if isinstance(res, dict) else False,\n        \"result\": res.get(\"result\", res) if isinstance(res, dict) else res,\n        \"error\": res.get(\"error\", \"\") if isinstance(res, dict) else \"unexpected result\",\n    }\n    print(_json.dumps(result, indent=2, default=str))\n    return result\n\n_kw = {k: globals()[k] for k in ('species', 'symbol', 'expand') if k in globals()}\n_res = ensembl_lookup_symbol(**_kw)\nglobals().update(_res if isinstance(_res, dict) else {'result': _res})\n",
+        "function_name": "ensembl_lookup_symbol",
+        "species": "human",
+        "expand": false
+      },
+      "kind": "script",
+      "label": "Ensembl \u2014 Lookup Symbol",
+      "origin": "custom:node_5467fbea",
+      "language": "python",
+      "in": [
+        {
+          "id": "species",
+          "name": "species",
+          "dtype": "string",
+          "description": "Species name (e.g., \"human\", \"mouse\")",
+          "role": "param"
+        },
+        {
+          "id": "symbol",
+          "name": "symbol",
+          "dtype": "string",
+          "description": "Gene symbol (e.g., \"TP53\", \"BRCA1\")",
+          "role": "param"
+        },
+        {
+          "id": "expand",
+          "name": "expand",
+          "dtype": "bool",
+          "description": "expand parameter",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "bool",
+          "description": "Whether the query succeeded"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "Raw result payload from Ensembl.lookup_symbol"
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "string",
+          "description": "Error message if the query failed"
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "id": "pick_id",
+      "kind": "script",
+      "ref": "sys:script:python",
+      "label": "Pick Ensembl Gene ID",
+      "params": {
+        "code": "def pick_ensembl_id(result=None, success=None):\n    import json\n    eid = None\n    r = result\n    if isinstance(r, dict):\n        for k in (\"id\", \"gene_id\", \"ensembl_id\", \"ensemblId\"):\n            if k in r:\n                eid = r[k]\n                break\n    elif isinstance(r, list) and r:\n        first = r[0]\n        eid = first.get(\"id\") if isinstance(first, dict) else first\n    if not eid:\n        raise ValueError(f\"no Ensembl ID found in lookup result: {json.dumps(result, default=str)[:200]}\")\n    out = {\"ensembl_id\": eid, \"success\": bool(success)}\n    print(json.dumps(out, indent=2))\n    return out",
+        "function_name": "pick_ensembl_id"
+      },
+      "tags": [],
+      "tunables": [],
+      "env": {},
+      "in": [
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "",
+          "role": "data"
+        },
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "any",
+          "description": "",
+          "role": "data"
+        }
+      ],
+      "out": [
+        {
+          "id": "ensembl_id",
+          "name": "ensembl_id",
+          "dtype": "string",
+          "description": ""
+        },
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "out",
+          "name": "out",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "description": "Adapter: extract the Ensembl gene ID from the lookup result payload",
+      "title": "Pick Ensembl Gene ID",
+      "language": "python",
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 0
+      }
+    },
+    {
+      "id": "get_seq",
+      "ref": "custom:node_acf4aba5",
+      "title": "Ensembl \u2014 Get Sequence",
+      "desc": "Fetch the cDNA sequence for the resolved gene",
+      "params": {
+        "code": "def ensembl_get_sequence(ensembl_id='', seq_type='genomic'):\n    import json as _json\n    from app.routes.ai_chat_agent.bio_fetchers import execute_database_operation\n\n    kwargs = {}\n    kwargs[\"ensembl_id\"] = ensembl_id\n    kwargs[\"seq_type\"] = seq_type\n\n    res = execute_database_operation(\"ensembl\", \"get_sequence\", **kwargs)\n    result = {\n        \"success\": bool(res.get(\"success\")) if isinstance(res, dict) else False,\n        \"result\": res.get(\"result\", res) if isinstance(res, dict) else res,\n        \"error\": res.get(\"error\", \"\") if isinstance(res, dict) else \"unexpected result\",\n    }\n    print(_json.dumps(result, indent=2, default=str))\n    return result\n\n_kw = {k: globals()[k] for k in ('ensembl_id', 'seq_type') if k in globals()}\n_res = ensembl_get_sequence(**_kw)\nglobals().update(_res if isinstance(_res, dict) else {'result': _res})\n",
+        "function_name": "ensembl_get_sequence",
+        "seq_type": "cdna"
+      },
+      "kind": "script",
+      "label": "Ensembl \u2014 Get Sequence",
+      "origin": "custom:node_acf4aba5",
+      "language": "python",
+      "in": [
+        {
+          "id": "ensembl_id",
+          "name": "ensembl_id",
+          "dtype": "string",
+          "description": "Ensembl stable ID",
+          "role": "param"
+        },
+        {
+          "id": "seq_type",
+          "name": "seq_type",
+          "dtype": "string",
+          "description": "\"genomic\", \"cds\", \"cdna\", or \"protein\"",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "bool",
+          "description": "Whether the query succeeded"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "Raw result payload from Ensembl.get_sequence"
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "string",
+          "description": "Error message if the query failed"
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 900,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "symbol_in.value",
+      "to": "lookup.symbol"
+    },
+    {
+      "from": "lookup.result",
+      "to": "pick_id.result"
+    },
+    {
+      "from": "lookup.success",
+      "to": "pick_id.success"
+    },
+    {
+      "from": "pick_id.ensembl_id",
+      "to": "get_seq.ensembl_id"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

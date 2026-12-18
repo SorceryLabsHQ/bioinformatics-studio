@@ -1,0 +1,242 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a244182d0376ebbb",
+  "name": "rd-m14-stereo-fp-panel",
+  "meta": {
+    "created": "2026-12-05T02:46:04.803Z",
+    "modified": "2026-12-05T02:46:04.803Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Naproxen SMILES for stereoisomer enumeration",
+      "id": "in_stereo",
+      "ref": "sys:data:string",
+      "title": "Ligand: naproxen SMILES",
+      "kind": "tool",
+      "label": "Ligand: naproxen SMILES",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "COc1ccc2cc(ccc2c1)C(C)C(=O)O"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Ibuprofen SMILES for Morgan fingerprint",
+      "id": "in_fp",
+      "ref": "sys:data:string",
+      "title": "Ligand: ibuprofen SMILES",
+      "kind": "tool",
+      "label": "Ligand: ibuprofen SMILES",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "CC(C)Cc1ccc(cc1)C(C)C(=O)O"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 138
+      }
+    },
+    {
+      "desc": "Enumerate naproxen stereoisomers",
+      "id": "stereo",
+      "ref": "custom:node_8e76523c",
+      "title": "Enumerate Stereoisomers",
+      "kind": "script",
+      "label": "Enumerate Stereoisomers",
+      "origin": "custom:node_8e76523c",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        },
+        {
+          "id": "max_isomers",
+          "name": "max_isomers",
+          "dtype": "int",
+          "description": "Cap on the number of stereoisomers",
+          "role": "param"
+        },
+        {
+          "id": "only_unassigned",
+          "name": "only_unassigned",
+          "dtype": "bool",
+          "description": "Only enumerate unassigned stereocenters (existing stereo stays fixed)",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "stereoisomers",
+          "name": "stereoisomers",
+          "dtype": "list",
+          "description": "Isomeric SMILES of all stereoisomers"
+        },
+        {
+          "id": "num_stereoisomers",
+          "name": "num_stereoisomers",
+          "dtype": "int",
+          "description": "Number of stereoisomers found"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def enumerate_stereoisomers(smiles=\"\", max_isomers=256, only_unassigned=True):\n    from rdkit import Chem\n    from rdkit.Chem.EnumerateStereoisomers import EnumerateStereoisomers, StereoEnumerationOptions\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    opts = StereoEnumerationOptions(onlyUnassigned=only_unassigned, maxIsomers=int(max_isomers))\n    isomers = sorted({Chem.MolToSmiles(m, isomericSmiles=True) for m in EnumerateStereoisomers(mol, options=opts)})\n\n    result = {\"stereoisomers\": isomers, \"num_stereoisomers\": len(isomers)}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "enumerate_stereoisomers",
+        "max_isomers": 8,
+        "only_unassigned": false
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Morgan fingerprint radius 2 for ibuprofen",
+      "id": "fp",
+      "ref": "custom:node_9a9b1159",
+      "title": "Generate Fingerprint",
+      "kind": "script",
+      "label": "Generate Fingerprint",
+      "origin": "custom:node_9a9b1159",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        },
+        {
+          "id": "fp_type",
+          "name": "fp_type",
+          "dtype": "string",
+          "description": "Fingerprint type: morgan | ecfp | rdkit | atompair | torsion | maccs",
+          "role": "param"
+        },
+        {
+          "id": "radius",
+          "name": "radius",
+          "dtype": "int",
+          "description": "Morgan radius (ECFP4=2, ECFP6=3); ignored by non-morgan types",
+          "role": "param"
+        },
+        {
+          "id": "n_bits",
+          "name": "n_bits",
+          "dtype": "int",
+          "description": "Fingerprint length in bits (ignored by maccs)",
+          "role": "param"
+        },
+        {
+          "id": "chirality",
+          "name": "chirality",
+          "dtype": "bool",
+          "description": "Include chirality in morgan fingerprints",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "fingerprint",
+          "name": "fingerprint",
+          "dtype": "string",
+          "description": "Fingerprint as a bit string"
+        },
+        {
+          "id": "num_bits",
+          "name": "num_bits",
+          "dtype": "int",
+          "description": "Fingerprint length"
+        },
+        {
+          "id": "on_bits",
+          "name": "on_bits",
+          "dtype": "list",
+          "description": "Indices of set bits"
+        },
+        {
+          "id": "fp_type",
+          "name": "fp_type",
+          "dtype": "string",
+          "description": "Fingerprint type that was used"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def generate_fingerprint(smiles=\"\", fp_type=\"morgan\", radius=2, n_bits=2048, chirality=False):\n    from rdkit import Chem\n    from rdkit.Chem import rdFingerprintGenerator, MACCSkeys\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    t = fp_type.lower()\n    if t in (\"morgan\", \"ecfp\"):\n        fp = rdFingerprintGenerator.GetMorganGenerator(radius=int(radius), fpSize=int(n_bits), includeChirality=chirality).GetFingerprint(mol)\n    elif t == \"rdkit\":\n        fp = rdFingerprintGenerator.GetRDKitFPGenerator(fpSize=int(n_bits)).GetFingerprint(mol)\n    elif t == \"atompair\":\n        fp = rdFingerprintGenerator.GetAtomPairGenerator(fpSize=int(n_bits)).GetFingerprint(mol)\n    elif t in (\"torsion\", \"toptorsion\"):\n        fp = rdFingerprintGenerator.GetTopologicalTorsionGenerator(fpSize=int(n_bits)).GetFingerprint(mol)\n    elif t == \"maccs\":\n        fp = MACCSkeys.GenMACCSKeys(mol)\n    else:\n        raise ValueError(f\"Unknown fingerprint type: {fp_type}\")\n\n    result = {\n        \"fingerprint\": fp.ToBitString(),\n        \"num_bits\": fp.GetNumBits(),\n        \"on_bits\": list(fp.GetOnBits()),\n        \"fp_type\": t,\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "generate_fingerprint",
+        "fp_type": "morgan",
+        "radius": 2,
+        "n_bits": 1024
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 190
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "in_stereo.value",
+      "to": "stereo.smiles"
+    },
+    {
+      "from": "in_fp.value",
+      "to": "fp.smiles"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

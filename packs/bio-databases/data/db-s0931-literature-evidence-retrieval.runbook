@@ -1,0 +1,184 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_4d077a0d859f4545",
+  "name": "db-s0931-literature-evidence-retrieval",
+  "meta": {
+    "created": "2026-12-06T01:58:25.000Z",
+    "modified": "2026-12-06T01:58:25.000Z",
+    "author": "",
+    "tags": [
+      "database",
+      "short"
+    ]
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "id": "q_in",
+      "ref": "sys:data:string",
+      "title": "query_input",
+      "desc": "Input: literature search query",
+      "kind": "tool",
+      "label": "query_input",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "bispecific antibodies solid tumors"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "lookup",
+      "ref": "custom:node_lt0003",
+      "kind": "script",
+      "title": "EuropePMC: Search + Fetch",
+      "label": "EuropePMC: Search + Fetch",
+      "origin": "custom:node_lt0003",
+      "language": "python",
+      "in": [
+        {
+          "id": "query",
+          "name": "query",
+          "dtype": "string",
+          "description": "Europe PMC query syntax string",
+          "role": "param"
+        },
+        {
+          "id": "page_size",
+          "name": "page_size",
+          "dtype": "int",
+          "description": "results per page, max 1000",
+          "role": "param"
+        },
+        {
+          "id": "max_pages",
+          "name": "max_pages",
+          "dtype": "int",
+          "description": "pages to fetch with cursorMark pagination",
+          "role": "param"
+        },
+        {
+          "id": "email",
+          "name": "email",
+          "dtype": "string",
+          "description": "optional contact email",
+          "role": "param"
+        },
+        {
+          "id": "response_file",
+          "name": "response_file",
+          "dtype": "file",
+          "description": "offline mode: saved search JSON",
+          "role": "data"
+        },
+        {
+          "id": "timeout",
+          "name": "timeout",
+          "dtype": "int",
+          "description": "request timeout seconds",
+          "role": "param"
+        },
+        {
+          "id": "base_url",
+          "name": "base_url",
+          "dtype": "string",
+          "description": "Europe PMC REST base URL",
+          "role": "param"
+        },
+        {
+          "id": "out_file",
+          "name": "out_file",
+          "dtype": "file",
+          "description": "results CSV",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "table",
+          "name": "table",
+          "dtype": "file",
+          "description": "results CSV"
+        },
+        {
+          "id": "n_results",
+          "name": "n_results",
+          "dtype": "int",
+          "description": "rows written"
+        },
+        {
+          "id": "hit_count",
+          "name": "hit_count",
+          "dtype": "int",
+          "description": "total hits reported"
+        },
+        {
+          "id": "n_open_access",
+          "name": "n_open_access",
+          "dtype": "int",
+          "description": "hits flagged isOpenAccess"
+        },
+        {
+          "id": "n_epmc_fulltext",
+          "name": "n_epmc_fulltext",
+          "dtype": "int",
+          "description": "hits with EPMC full text"
+        },
+        {
+          "id": "n_with_pdf",
+          "name": "n_with_pdf",
+          "dtype": "int",
+          "description": "hits with PDF"
+        },
+        {
+          "id": "status",
+          "name": "status",
+          "dtype": "string",
+          "description": "ok|offline_response_file|no_hits"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def europepmc_search(query=\"\", page_size=100, max_pages=1, email=\"\", response_file=\"\", timeout=20, base_url=\"https://www.ebi.ac.uk/europepmc/webservices/rest\", out_file=\"europepmc_results.csv\"):\n    \"\"\"Search Europe PMC's REST API and write one row per hit with full-text availability flags (isOpenAccess, inEPMC, inPMC, hasPDF) and citation counts, or parse a saved search response offline.\"\"\"\n    import os\n    import pandas as pd\n\n    page_size = int(page_size)\n    max_pages = int(max_pages)\n    timeout = float(timeout)\n    if not (1 <= page_size <= 1000):\n        raise ValueError(\"page_size must be 1-1000 (Europe PMC pageSize limit)\")\n    if not (1 <= max_pages <= 50):\n        raise ValueError(\"max_pages must be 1-50\")\n    if timeout <= 0:\n        raise ValueError(\"timeout must be positive seconds\")\n    if not query.strip() and not response_file:\n        raise ValueError(\"provide a query string, or set response_file to parse a saved Europe PMC search JSON offline\")\n    if response_file and not os.path.isfile(response_file):\n        raise ValueError(\"response_file is not a file: \" + str(response_file))\n\n    workdir = os.environ.get(\"SORCERY_WORK_DIR\", \".\")\n    def _out(p):\n        return p if os.path.isabs(p) else os.path.join(workdir, p)\n\n    FIELDS = [\"id\", \"source\", \"pmid\", \"pmcid\", \"doi\", \"title\", \"authorString\", \"journalTitle\",\n              \"journalVolume\", \"issue\", \"pageInfo\", \"pubYear\", \"pubType\", \"isOpenAccess\", \"inEPMC\",\n              \"inPMC\", \"hasPDF\", \"hasReferences\", \"hasSuppl\", \"citedByCount\", \"firstPublicationDate\"]\n\n    def _rows_from(payload):\n        return [dict((f, rec.get(f, \"\")) for f in FIELDS) for rec in (payload.get(\"resultList\") or {}).get(\"result\") or []]\n\n    rows = []\n    hit_count = 0\n    status = \"ok\"\n    if response_file:\n        import json\n        progress(20, \"parsing offline response\")\n        try:\n            payload = json.load(open(response_file, encoding=\"utf-8\"))\n        except Exception as exc:\n            raise ValueError(\"response_file is not valid JSON: \" + str(exc)) from exc\n        rows = _rows_from(payload)\n        hit_count = int(payload.get(\"hitCount\") or len(rows))\n        status = \"offline_response_file\"\n    else:\n        progress(10, \"querying Europe PMC\")\n        try:\n            import requests\n        except ImportError as exc:\n            raise RuntimeError(\"the requests package is required; run the literature pack install.sh first\") from exc\n        headers = {\"User-Agent\": \"genome-studio-literature-node/1.0\"}\n        cursor = \"*\"\n        for page in range(max_pages):\n            params = {\"query\": query, \"format\": \"json\", \"pageSize\": page_size, \"cursorMark\": cursor}\n            if email:\n                params[\"email\"] = email\n            try:\n                r = requests.get(base_url.rstrip(\"/\") + \"/search\", params=params, timeout=timeout, headers=headers)\n                r.raise_for_status()\n                payload = r.json()\n            except Exception as exc:\n                raise RuntimeError(\"Europe PMC search failed (offline or API error); supply a saved response JSON via response_file for offline work: \" + str(exc)) from exc\n            if page == 0:\n                hit_count = int(payload.get(\"hitCount\") or 0)\n            batch = _rows_from(payload)\n            rows.extend(batch)\n            nxt = payload.get(\"nextCursorMark\") or \"\"\n            if not batch or not nxt or nxt == cursor:\n                break\n            cursor = nxt\n            progress(10 + int(80 * (page + 1) / max_pages), \"page %d fetched\" % (page + 1))\n        if not rows and hit_count == 0:\n            status = \"no_hits\"\n\n    df = pd.DataFrame(rows, columns=FIELDS)\n    tpath = _out(out_file)\n    os.makedirs(os.path.dirname(os.path.abspath(tpath)), exist_ok=True)\n    df.to_csv(tpath, index=False)\n    progress(100, \"done\")\n    return {\n        \"table\": tpath,\n        \"n_results\": int(len(df)),\n        \"hit_count\": int(hit_count),\n        \"n_open_access\": int((df[\"isOpenAccess\"] == \"Y\").sum()) if len(df) else 0,\n        \"n_epmc_fulltext\": int((df[\"inEPMC\"] == \"Y\").sum()) if len(df) else 0,\n        \"n_with_pdf\": int((df[\"hasPDF\"] == \"Y\").sum()) if len(df) else 0,\n        \"status\": status,\n    }\n",
+        "function_name": "europepmc_search",
+        "page_size": 25,
+        "max_pages": 1,
+        "email": "",
+        "out_file": "${WORKSPACE}/data/literature-demo/results/T0931/europepmc_hits.csv"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      },
+      "desc": "EuropePMC: Search + Fetch",
+      "env": {
+        "python": "/opt/anaconda3/envs/literature-biostudio/bin/python"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "q_in.value",
+      "to": "lookup.query"
+    }
+  ]
+}

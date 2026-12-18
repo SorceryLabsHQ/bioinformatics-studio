@@ -1,0 +1,257 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a24418017494c520",
+  "name": "rd-s15-conformer-chiral-fp",
+  "meta": {
+    "created": "2026-12-05T02:45:53.652Z",
+    "modified": "2026-12-05T02:45:53.652Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Ibuprofen SMILES for 3D conformer generation",
+      "id": "in_conf",
+      "ref": "sys:data:string",
+      "title": "Ligand: ibuprofen SMILES",
+      "kind": "tool",
+      "label": "Ligand: ibuprofen SMILES",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "CC(C)Cc1ccc(cc1)C(C)C(=O)O"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Diclofenac SMILES for chiral fingerprint",
+      "id": "in_fp",
+      "ref": "sys:data:string",
+      "title": "Ligand: diclofenac SMILES",
+      "kind": "tool",
+      "label": "Ligand: diclofenac SMILES",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "OC(=O)Cc1ccccc1Nc1c(Cl)cccc1Cl"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 138
+      }
+    },
+    {
+      "desc": "ETKDG conformer with MMFF optimization for ibuprofen",
+      "id": "conf",
+      "ref": "custom:node_ad1a2778",
+      "title": "Generate Conformer",
+      "kind": "script",
+      "label": "Generate Conformer",
+      "origin": "custom:node_ad1a2778",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        },
+        {
+          "id": "random_seed",
+          "name": "random_seed",
+          "dtype": "int",
+          "description": "Random seed for reproducible embedding",
+          "role": "param"
+        },
+        {
+          "id": "optimize",
+          "name": "optimize",
+          "dtype": "bool",
+          "description": "Run force-field optimization after embedding",
+          "role": "param"
+        },
+        {
+          "id": "max_iters",
+          "name": "max_iters",
+          "dtype": "int",
+          "description": "Force-field optimization iteration cap",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "molblock_3d",
+          "name": "molblock_3d",
+          "dtype": "string",
+          "description": "Mol block with embedded + optimized 3D coordinates"
+        },
+        {
+          "id": "converged",
+          "name": "converged",
+          "dtype": "bool",
+          "description": "True if force-field optimization converged"
+        },
+        {
+          "id": "force_field",
+          "name": "force_field",
+          "dtype": "string",
+          "description": "Force field used: mmff | uff | none"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def generate_conformer(smiles=\"\", random_seed=42, optimize=True, max_iters=500):\n    from rdkit import Chem\n    from rdkit.Chem import AllChem\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n    mol = Chem.AddHs(mol)\n\n    params = AllChem.ETKDGv3()\n    params.randomSeed = int(random_seed)\n    if AllChem.EmbedMolecule(mol, params) != 0:\n        raise ValueError(\"3D embedding failed\")\n\n    converged = True\n    force_field = \"none\"\n    if optimize:\n        if AllChem.MMFFHasAllMoleculeParams(mol):\n            force_field = \"mmff\"\n            converged = AllChem.MMFFOptimizeMolecule(mol, maxIters=int(max_iters)) == 0\n        else:\n            force_field = \"uff\"\n            converged = AllChem.UFFOptimizeMolecule(mol, maxIters=int(max_iters)) == 0\n\n    result = {\n        \"molblock_3d\": Chem.MolToMolBlock(mol),\n        \"converged\": converged,\n        \"force_field\": force_field,\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "generate_conformer",
+        "random_seed": 42,
+        "optimize": true,
+        "max_iters": 500
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Chiral Morgan fingerprint radius 3 for diclofenac",
+      "id": "fp",
+      "ref": "custom:node_9a9b1159",
+      "title": "Generate Fingerprint",
+      "kind": "script",
+      "label": "Generate Fingerprint",
+      "origin": "custom:node_9a9b1159",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        },
+        {
+          "id": "fp_type",
+          "name": "fp_type",
+          "dtype": "string",
+          "description": "Fingerprint type: morgan | ecfp | rdkit | atompair | torsion | maccs",
+          "role": "param"
+        },
+        {
+          "id": "radius",
+          "name": "radius",
+          "dtype": "int",
+          "description": "Morgan radius (ECFP4=2, ECFP6=3); ignored by non-morgan types",
+          "role": "param"
+        },
+        {
+          "id": "n_bits",
+          "name": "n_bits",
+          "dtype": "int",
+          "description": "Fingerprint length in bits (ignored by maccs)",
+          "role": "param"
+        },
+        {
+          "id": "chirality",
+          "name": "chirality",
+          "dtype": "bool",
+          "description": "Include chirality in morgan fingerprints",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "fingerprint",
+          "name": "fingerprint",
+          "dtype": "string",
+          "description": "Fingerprint as a bit string"
+        },
+        {
+          "id": "num_bits",
+          "name": "num_bits",
+          "dtype": "int",
+          "description": "Fingerprint length"
+        },
+        {
+          "id": "on_bits",
+          "name": "on_bits",
+          "dtype": "list",
+          "description": "Indices of set bits"
+        },
+        {
+          "id": "fp_type",
+          "name": "fp_type",
+          "dtype": "string",
+          "description": "Fingerprint type that was used"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def generate_fingerprint(smiles=\"\", fp_type=\"morgan\", radius=2, n_bits=2048, chirality=False):\n    from rdkit import Chem\n    from rdkit.Chem import rdFingerprintGenerator, MACCSkeys\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    t = fp_type.lower()\n    if t in (\"morgan\", \"ecfp\"):\n        fp = rdFingerprintGenerator.GetMorganGenerator(radius=int(radius), fpSize=int(n_bits), includeChirality=chirality).GetFingerprint(mol)\n    elif t == \"rdkit\":\n        fp = rdFingerprintGenerator.GetRDKitFPGenerator(fpSize=int(n_bits)).GetFingerprint(mol)\n    elif t == \"atompair\":\n        fp = rdFingerprintGenerator.GetAtomPairGenerator(fpSize=int(n_bits)).GetFingerprint(mol)\n    elif t in (\"torsion\", \"toptorsion\"):\n        fp = rdFingerprintGenerator.GetTopologicalTorsionGenerator(fpSize=int(n_bits)).GetFingerprint(mol)\n    elif t == \"maccs\":\n        fp = MACCSkeys.GenMACCSKeys(mol)\n    else:\n        raise ValueError(f\"Unknown fingerprint type: {fp_type}\")\n\n    result = {\n        \"fingerprint\": fp.ToBitString(),\n        \"num_bits\": fp.GetNumBits(),\n        \"on_bits\": list(fp.GetOnBits()),\n        \"fp_type\": t,\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "generate_fingerprint",
+        "fp_type": "morgan",
+        "radius": 3,
+        "n_bits": 2048,
+        "chirality": true
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 216
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "in_conf.value",
+      "to": "conf.smiles"
+    },
+    {
+      "from": "in_fp.value",
+      "to": "fp.smiles"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

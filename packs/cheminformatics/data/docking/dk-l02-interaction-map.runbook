@@ -1,0 +1,469 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a24401d62009fe45",
+  "name": "dk-l02-interaction-map",
+  "meta": {
+    "created": "2026-12-05T02:21:40.768Z",
+    "modified": "2026-12-05T02:21:40.768Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Convert aspirin docked poses to SDF for ProLIF",
+      "id": "poses",
+      "ref": "custom:node_fcb57616",
+      "kind": "script",
+      "title": "Docking: Poses to SDF + NGL Scene",
+      "label": "Docking: Poses to SDF + NGL Scene",
+      "origin": "custom:node_fcb57616",
+      "language": "bash",
+      "in": [
+        {
+          "id": "CONDA_ENV",
+          "name": "CONDA_ENV",
+          "dtype": "any",
+          "description": "docking-biostudio \u2014 conda environment name",
+          "role": "data"
+        },
+        {
+          "id": "POSES_PDBQT",
+          "name": "POSES_PDBQT",
+          "dtype": "file",
+          "description": "out/docking/docked.pdbqt \u2014 Vina output poses",
+          "role": "data"
+        },
+        {
+          "id": "OUTPUT_SDF",
+          "name": "OUTPUT_SDF",
+          "dtype": "file",
+          "description": "out/docking/poses.sdf \u2014 multi-pose SDF output",
+          "role": "sink"
+        },
+        {
+          "id": "RECEPTOR_PDB",
+          "name": "RECEPTOR_PDB",
+          "dtype": "file",
+          "description": "data/receptors/1iep.pdb \u2014 optional receptor to include in the NGL scene",
+          "role": "data"
+        },
+        {
+          "id": "BOX_PDB",
+          "name": "BOX_PDB",
+          "dtype": "file",
+          "description": "out/docking/box.pdb \u2014 optional box wireframe to include in the NGL scene",
+          "role": "data"
+        }
+      ],
+      "out": [
+        {
+          "id": "output_sdf",
+          "name": "output_sdf",
+          "dtype": "any",
+          "description": "out/docking/poses.sdf \u2014 docked poses (feed RDKit analysis nodes)"
+        },
+        {
+          "id": "num_written",
+          "name": "num_written",
+          "dtype": "int",
+          "description": "6 \u2014 poses converted (can be < num_poses if obabel drops unsanitizable models)"
+        },
+        {
+          "id": "ngl_structures",
+          "name": "ngl_structures",
+          "dtype": "any",
+          "description": "[{receptor cartoon}, {box line}, {poses ball+stick}] \u2014 JSON spec list; connect to NGL Viewer 'structures' input"
+        }
+      ],
+      "params": {
+        "code": "#!/bin/bash\nset -euo pipefail\n\n# Input variables (will become input handles)\nCONDA_ENV=\"${CONDA_ENV:-docking-biostudio}\"\nPOSES_PDBQT=\"\"\nOUTPUT_SDF=\"out/docking/poses.sdf\"\nRECEPTOR_PDB=\"\"\nBOX_PDB=\"\"\n\n# Activate conda environment\nif command -v conda &>/dev/null; then\n    set +u\n    eval \"$(conda shell.bash hook)\"\n    conda activate \"$CONDA_ENV\"\n    set -u\n    echo \"Activated conda env: $CONDA_ENV\"\nelse\n    echo \"Conda not found - running in current environment\"\nfi\n\nif [ ! -f \"$POSES_PDBQT\" ]; then\n    echo \"ERROR: poses file not found: $POSES_PDBQT\" >&2\n    exit 1\nfi\nmkdir -p \"$(dirname \"$OUTPUT_SDF\")\"\n\n# obabel may drop poses it cannot sanitize - that is expected, not fatal\nobabel -ipdbqt \"$POSES_PDBQT\" -osdf -O \"$OUTPUT_SDF\" 2>/dev/null || true\n\nif [ ! -s \"$OUTPUT_SDF\" ]; then\n    echo \"ERROR: no poses could be converted to SDF\" >&2\n    exit 1\nfi\nNWRITTEN=$(grep -c '^\\$\\$\\$\\$' \"$OUTPUT_SDF\" || true)\necho \"Wrote $NWRITTEN pose(s) to $OUTPUT_SDF\"\n\n# Build an NGL-ready structure list: receptor + box + poses, one wire to NGL Viewer\nNGL=\"[\"; FIRST=1\nif [ -n \"$RECEPTOR_PDB\" ] && [ -f \"$RECEPTOR_PDB\" ]; then\n    NGL+=\"{\\\"file_path\\\":\\\"$(realpath \"$RECEPTOR_PDB\")\\\",\\\"file_type\\\":\\\"pdb\\\",\\\"representation\\\":\\\"cartoon\\\",\\\"name\\\":\\\"receptor\\\"}\"\n    FIRST=0\nfi\nif [ -n \"$BOX_PDB\" ] && [ -f \"$BOX_PDB\" ]; then\n    [ \"$FIRST\" -eq 0 ] && NGL+=\",\"\n    NGL+=\"{\\\"file_path\\\":\\\"$(realpath \"$BOX_PDB\")\\\",\\\"file_type\\\":\\\"pdb\\\",\\\"representation\\\":\\\"line\\\",\\\"name\\\":\\\"docking box\\\",\\\"options\\\":{\\\"colorScheme\\\":\\\"uniform\\\",\\\"colorValue\\\":\\\"yellow\\\"}}\"\n    FIRST=0\nfi\n[ \"$FIRST\" -eq 0 ] && NGL+=\",\"\nNGL+=\"{\\\"file_path\\\":\\\"$(realpath \"$OUTPUT_SDF\")\\\",\\\"file_type\\\":\\\"sdf\\\",\\\"representation\\\":\\\"ball+stick\\\",\\\"name\\\":\\\"docked poses\\\"}\"\nNGL+=\"]\"\n\necho \"__BASH_OUTPUT__ output_sdf=$(realpath \"$OUTPUT_SDF\")\"\necho \"__BASH_OUTPUT__ num_written=$NWRITTEN\"\necho \"__BASH_OUTPUT__ ngl_structures=$NGL\"\n",
+        "function_name": "docking_poses_to_sdf_ngl_scene",
+        "CONDA_ENV": "docking-biostudio",
+        "OUTPUT_SDF": "${WORKSPACE}/data/docking-dataset/results/long/dk-l02-interaction-map/aspirin_poses.sdf"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "ProLIF interaction fingerprints over aspirin poses",
+      "id": "fp",
+      "ref": "custom:node_8665a7ad",
+      "kind": "script",
+      "title": "ProLIF: Interaction Fingerprints",
+      "label": "ProLIF: Interaction Fingerprints",
+      "origin": "custom:node_8665a7ad",
+      "language": "python",
+      "in": [
+        {
+          "id": "protein_path",
+          "name": "protein_path",
+          "dtype": "file",
+          "description": "Protein structure file (PDB/mmCIF), e.g. the prepared receptor",
+          "role": "data"
+        },
+        {
+          "id": "ligand_path",
+          "name": "ligand_path",
+          "dtype": "file",
+          "description": "Ligand poses file \u2014 one or more poses (SDF, MOL2, or PDBQT)",
+          "role": "data"
+        },
+        {
+          "id": "ligand_format",
+          "name": "ligand_format",
+          "dtype": "string",
+          "description": "Pose file format: sdf | mol2 | pdbqt",
+          "role": "param"
+        },
+        {
+          "id": "interactions",
+          "name": "interactions",
+          "dtype": "string",
+          "description": "'all' or comma-separated list, e.g. HBDonor,HBAcceptor,Hydrophobic,PiStacking,PiCation,CationPi,Anionic,Cationic,FaceToFace,EdgeToFace,VdWContact,XBDonor,XBAcceptor,MetalDonor,MetalAcceptor",
+          "role": "param"
+        },
+        {
+          "id": "vicinity_cutoff",
+          "name": "vicinity_cutoff",
+          "dtype": "float",
+          "description": "\u00c5 radius around the ligand that defines interacting residues",
+          "role": "param"
+        },
+        {
+          "id": "output_pickle",
+          "name": "output_pickle",
+          "dtype": "string",
+          "description": "Path to save the Fingerprint object (for the LigNetwork / Barcode nodes)",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "df",
+          "name": "df",
+          "dtype": "table",
+          "description": "Interaction matrix: ligand pose \u00d7 (residue, interaction type)"
+        },
+        {
+          "id": "residue_counts",
+          "name": "residue_counts",
+          "dtype": "dict",
+          "description": "Total interactions per protein residue across all poses"
+        },
+        {
+          "id": "num_poses",
+          "name": "num_poses",
+          "dtype": "int",
+          "description": "Number of ligand poses analyzed"
+        },
+        {
+          "id": "interactions_found",
+          "name": "interactions_found",
+          "dtype": "list",
+          "description": "Interaction types that were actually detected"
+        },
+        {
+          "id": "fp_pickle",
+          "name": "fp_pickle",
+          "dtype": "file",
+          "description": "Pickled Fingerprint object \u2014 feed to the plot nodes"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def prolif_fingerprint(protein_path=\"\", ligand_path=\"\", ligand_format=\"sdf\", interactions=\"all\", vicinity_cutoff=6.0, output_pickle=\"data/prolif/fingerprint.pkl\"):\n    import os\n    import prolif as plf\n    from rdkit import Chem\n\n    if not protein_path or not os.path.isfile(protein_path):\n        raise ValueError(f\"protein_path is not a file: {protein_path}\")\n    if not ligand_path or not os.path.isfile(ligand_path):\n        raise ValueError(f\"ligand_path is not a file: {ligand_path}\")\n\n    fmt = str(ligand_format).strip().lower()\n    suppliers = {\"sdf\": plf.sdf_supplier, \"mol2\": plf.mol2_supplier, \"pdbqt\": plf.pdbqt_supplier}\n    if fmt not in suppliers:\n        raise ValueError(f\"ligand_format must be one of {sorted(suppliers)}; got {ligand_format}\")\n\n    ext = os.path.splitext(protein_path)[1].lower()\n    if ext in (\".cif\", \".mmcif\"):\n        pmol = Chem.MolFromMMCifFile(protein_path, sanitize=False, removeHs=False)\n    else:\n        pmol = Chem.MolFromPDBFile(protein_path, sanitize=False, removeHs=False)\n    if pmol is None:\n        raise ValueError(f\"Could not parse protein file: {protein_path}\")\n    prot = plf.Molecule.from_rdkit(pmol)\n\n    poses = [p for p in suppliers[fmt](ligand_path) if p is not None]\n    if not poses:\n        raise ValueError(f\"No ligand poses could be read from {ligand_path}\")\n\n    if str(interactions).strip().lower() in (\"\", \"all\"):\n        its = \"all\"\n    else:\n        its = [s.strip() for s in str(interactions).split(\",\") if s.strip()]\n\n    fp = plf.Fingerprint(its, vicinity_cutoff=float(vicinity_cutoff))\n    fp.run_from_iterable(poses, prot)\n\n    df = fp.to_dataframe()\n    # MultiIndex columns (ligand, residue, interaction) -> flatten for display\n    flat = df.copy()\n    flat.columns = [\" | \".join(str(p) for p in col) if isinstance(col, tuple) else str(col) for col in df.columns]\n    flat.index = flat.index.astype(str)\n\n    residue_counts = {}\n    interactions_found = set()\n    for col in df.columns:\n        if isinstance(col, tuple) and len(col) >= 2:\n            res, it = str(col[-2]), str(col[-1])\n        else:\n            res, it = str(col), \"\"\n        n = int(df[col].sum())\n        if n > 0:\n            residue_counts[res] = residue_counts.get(res, 0) + n\n            if it:\n                interactions_found.add(it)\n\n    os.makedirs(os.path.dirname(os.path.abspath(output_pickle)) or \".\", exist_ok=True)\n    fp.to_pickle(output_pickle)\n\n    result = {\n        \"df\": flat,\n        \"residue_counts\": dict(sorted(residue_counts.items(), key=lambda kv: -kv[1])),\n        \"num_poses\": len(poses),\n        \"interactions_found\": sorted(interactions_found),\n        \"fp_pickle\": os.path.abspath(output_pickle),\n    }\n    import json as _json\n    summary = {k: (f\"{v.shape[0]}x{v.shape[1]}\" if k == \"df\" else v) for k, v in result.items()}\n    print(_json.dumps(summary, indent=2, default=str))\n    return result",
+        "function_name": "prolif_fingerprint",
+        "ligand_format": "sdf",
+        "output_pickle": "${WORKSPACE}/data/docking-dataset/results/long/dk-l02-interaction-map/fp.pkl"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      },
+      "env": {
+        "python_env": "conda:docking-biostudio",
+        "python": "/opt/anaconda3/envs/docking-biostudio/bin/python"
+      }
+    },
+    {
+      "desc": "Per-pose interaction barcode image",
+      "id": "barcode",
+      "ref": "custom:node_3000dbb8",
+      "kind": "script",
+      "title": "ProLIF: Interaction Barcode",
+      "label": "ProLIF: Interaction Barcode",
+      "origin": "custom:node_3000dbb8",
+      "language": "python",
+      "in": [
+        {
+          "id": "fp_pickle",
+          "name": "fp_pickle",
+          "dtype": "file",
+          "description": "Pickled Fingerprint from ProLIF: Interaction Fingerprints",
+          "role": "data"
+        },
+        {
+          "id": "figsize",
+          "name": "figsize",
+          "dtype": "string",
+          "description": "Figure size 'w,h' in inches, e.g. 8,10",
+          "role": "param"
+        },
+        {
+          "id": "dpi",
+          "name": "dpi",
+          "dtype": "int",
+          "description": "Image resolution",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "figure",
+          "name": "figure",
+          "dtype": "any",
+          "description": "matplotlib Figure \u2014 renders as an image output"
+        },
+        {
+          "id": "num_residues",
+          "name": "num_residues",
+          "dtype": "int",
+          "description": "Residues shown on the barcode"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def prolif_barcode(fp_pickle=\"\", figsize=\"8,10\", dpi=100):\n    import os\n    import prolif as plf\n    import matplotlib\n    matplotlib.use(\"Agg\")\n\n    if not fp_pickle or not os.path.isfile(fp_pickle):\n        raise ValueError(f\"fp_pickle is not a file: {fp_pickle}\")\n\n    fp = plf.Fingerprint.from_pickle(fp_pickle)\n\n    try:\n        w, h = (float(x) for x in str(figsize).split(\",\"))\n    except Exception:\n        w, h = 8.0, 10.0\n\n    ax = fp.plot_barcode(figsize=(w, h), dpi=int(dpi), interactive=False)\n    fig = ax.figure\n\n    residues = set()\n    if hasattr(fp, \"ifp\"):\n        for frame in fp.ifp.values():\n            residues.update(str(r) for r in frame.keys())\n\n    result = {\"figure\": fig, \"num_residues\": len(residues)}\n    import json as _json\n    print(_json.dumps({\"num_residues\": len(residues), \"figure\": \"matplotlib.Figure\"}, indent=2))\n    return result",
+        "function_name": "prolif_barcode",
+        "dpi": 200
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 0
+      },
+      "env": {
+        "python_env": "conda:docking-biostudio",
+        "python": "/opt/anaconda3/envs/docking-biostudio/bin/python"
+      }
+    },
+    {
+      "desc": "2D ligand-interaction network HTML for pose 0",
+      "id": "lignet",
+      "ref": "custom:node_cc3b5b87",
+      "kind": "script",
+      "title": "ProLIF: LigNetwork 2D Plot",
+      "label": "ProLIF: LigNetwork 2D Plot",
+      "origin": "custom:node_cc3b5b87",
+      "language": "python",
+      "in": [
+        {
+          "id": "fp_pickle",
+          "name": "fp_pickle",
+          "dtype": "file",
+          "description": "Pickled Fingerprint from ProLIF: Interaction Fingerprints",
+          "role": "data"
+        },
+        {
+          "id": "ligand_path",
+          "name": "ligand_path",
+          "dtype": "file",
+          "description": "Ligand file to draw (SDF/MOL2/PDBQT \u2014 first pose is used)",
+          "role": "data"
+        },
+        {
+          "id": "ligand_format",
+          "name": "ligand_format",
+          "dtype": "string",
+          "description": "Pose file format: sdf | mol2 | pdbqt",
+          "role": "param"
+        },
+        {
+          "id": "pose_index",
+          "name": "pose_index",
+          "dtype": "int",
+          "description": "Which pose/frame to draw (0-based)",
+          "role": "param"
+        },
+        {
+          "id": "output_html",
+          "name": "output_html",
+          "dtype": "string",
+          "description": "Output path for the interactive HTML diagram",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "html_path",
+          "name": "html_path",
+          "dtype": "file",
+          "description": "Standalone interactive LigNetwork HTML file"
+        },
+        {
+          "id": "residues",
+          "name": "residues",
+          "dtype": "list",
+          "description": "Residues shown in the diagram"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def prolif_lignetwork(fp_pickle=\"\", ligand_path=\"\", ligand_format=\"sdf\", pose_index=0, output_html=\"data/prolif/lignetwork.html\"):\n    import os\n    import prolif as plf\n\n    if not fp_pickle or not os.path.isfile(fp_pickle):\n        raise ValueError(f\"fp_pickle is not a file: {fp_pickle}\")\n    if not ligand_path or not os.path.isfile(ligand_path):\n        raise ValueError(f\"ligand_path is not a file: {ligand_path}\")\n\n    fp = plf.Fingerprint.from_pickle(fp_pickle)\n\n    fmt = str(ligand_format).strip().lower()\n    suppliers = {\"sdf\": plf.sdf_supplier, \"mol2\": plf.mol2_supplier, \"pdbqt\": plf.pdbqt_supplier}\n    if fmt not in suppliers:\n        raise ValueError(f\"ligand_format must be one of {sorted(suppliers)}; got {ligand_format}\")\n\n    poses = [p for p in suppliers[fmt](ligand_path) if p is not None]\n    idx = int(pose_index)\n    if not poses or idx < 0 or idx >= len(poses):\n        raise ValueError(f\"pose_index {idx} out of range \u2014 {len(poses)} poses in {ligand_path}\")\n    lig = poses[idx]\n\n    plot = fp.plot_lignetwork(lig, kind=\"frame\", frame=idx)\n\n    os.makedirs(os.path.dirname(os.path.abspath(output_html)) or \".\", exist_ok=True)\n    plot.save(output_html)\n\n    residues = sorted({str(k[-1]) for k in fp.ifp.get(idx, {}).keys()}) if hasattr(fp, \"ifp\") else []\n\n    result = {\"html_path\": os.path.abspath(output_html), \"residues\": residues}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "prolif_lignetwork",
+        "ligand_format": "sdf",
+        "pose_index": 0,
+        "output_html": "${WORKSPACE}/data/docking-dataset/results/long/dk-l02-interaction-map/lignetwork.html"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 190
+      },
+      "env": {
+        "python_env": "conda:docking-biostudio",
+        "python": "/opt/anaconda3/envs/docking-biostudio/bin/python"
+      }
+    },
+    {
+      "id": "in_poses_POSES_PDBQT",
+      "ref": "sys:data:string",
+      "title": "aspirin_docked.pdbqt",
+      "desc": "Input POSES_PDBQT for poses",
+      "kind": "tool",
+      "label": "aspirin_docked.pdbqt",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "${WORKSPACE}/data/docking-dataset/results/medium/dk-m01-single-dock/aspirin_docked.pdbqt"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 496
+      }
+    },
+    {
+      "id": "in_poses_RECEPTOR_PDB",
+      "ref": "sys:data:string",
+      "title": "6lu7_protein.pdb",
+      "desc": "Input RECEPTOR_PDB for poses",
+      "kind": "tool",
+      "label": "6lu7_protein.pdb",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "${WORKSPACE}/data/docking-dataset/inputs/receptors/6lu7_protein.pdb"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 634
+      }
+    },
+    {
+      "id": "in_fp_protein_path",
+      "ref": "sys:data:string",
+      "title": "6lu7_protein.pdb",
+      "desc": "Input protein_path for fp",
+      "kind": "tool",
+      "label": "6lu7_protein.pdb",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "${WORKSPACE}/data/docking-dataset/inputs/receptors/6lu7_protein.pdb"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 772
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "poses.output_sdf",
+      "to": "fp.ligand_path"
+    },
+    {
+      "from": "fp.fp_pickle",
+      "to": "barcode.fp_pickle"
+    },
+    {
+      "from": "fp.fp_pickle",
+      "to": "lignet.fp_pickle"
+    },
+    {
+      "from": "poses.output_sdf",
+      "to": "lignet.ligand_path"
+    },
+    {
+      "from": "in_poses_POSES_PDBQT.value",
+      "to": "poses.POSES_PDBQT"
+    },
+    {
+      "from": "in_poses_RECEPTOR_PDB.value",
+      "to": "poses.RECEPTOR_PDB"
+    },
+    {
+      "from": "in_fp_protein_path.value",
+      "to": "fp.protein_path"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "model_error": "Model error \u2014 {error}",
+  "loop_crash": "The agent loop hit an internal error \u2014 the turn ended. Your message is safe; try again.",
+  "step_limit": "Stopping the turn \u2014 I hit the safety limit on consecutive tool calls. Here's where I got to; tell me how to proceed.",
+  "steer": "you've made this identical call repeatedly \u2014 stop, look at what you have, and either try something different or tell the user what's blocking you",
+  "budget_limit": "Stopping the turn \u2014 I used this turn's budget ({steps} tool steps, {tokens} new tokens). Nothing is lost: everything above is done and saved. Say \u201ccontinue\u201d and I'll resume from the last step."
+}

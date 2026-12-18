@@ -1,0 +1,594 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a249c0748673292c",
+  "name": "qs-s0126-tdc-caco2-benchmark",
+  "meta": {
+    "created": "2026-12-06T05:07:59.238Z",
+    "modified": "2026-12-06T05:07:59.238Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Input: local TDC-shaped Caco-2 fixture (Drug_ID, Drug, Y regression)",
+      "id": "in_bench",
+      "params": {
+        "value": "${WORKSPACE}/data/rdkit-dataset/inputs/tdc_caco2_local.csv"
+      },
+      "ref": "sys:data:string",
+      "title": "tdc_caco2_local.csv",
+      "kind": "tool",
+      "label": "tdc_caco2_local.csv",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Load the Caco-2 benchmark table from the local TDC-shaped CSV",
+      "id": "load",
+      "params": {
+        "code": "def tdc_load_benchmark(local_csv='', dataset_name='Caco2_Wang', task='ADME', data_dir='tdc_data', label_name='', max_rows=0, out_file='tdc_benchmark.csv'):\n    \"\"\"Load a TDC single-prediction benchmark dataset through PyTDC, or normalize an existing TDC-shaped CSV without network access.\"\"\"\n    import os\n    import json\n    import pandas as pd\n\n    try:\n        max_rows = int(max_rows)\n    except Exception:\n        raise ValueError('max_rows must be an integer')\n    if max_rows < 0:\n        raise ValueError('max_rows must be non-negative')\n    source_status = ''\n    if local_csv:\n        if not os.path.isfile(local_csv):\n            raise ValueError('local_csv does not exist: ' + str(local_csv))\n        df = pd.read_csv(local_csv)\n        if 'Drug' not in df.columns or 'Y' not in df.columns:\n            raise ValueError('local_csv must contain at least TDC columns Drug and Y; Drug_ID is recommended')\n        if 'Drug_ID' not in df.columns:\n            df.insert(0, 'Drug_ID', ['ROW' + str(i + 1) for i in range(len(df))])\n        df = df[['Drug_ID','Drug','Y'] + [c for c in df.columns if c not in ('Drug_ID','Drug','Y')]]\n        source_status = 'local_csv'\n        resolved_name = os.path.splitext(os.path.basename(local_csv))[0]\n    else:\n        task_norm = str(task or '').strip().upper()\n        if task_norm not in ('ADME', 'TOX'):\n            raise ValueError(\"task must be ADME or Tox for this loader; other TDC task families need task-specific loaders\")\n        try:\n            if task_norm == 'ADME':\n                from tdc.single_pred import ADME as Loader\n            else:\n                from tdc.single_pred import Tox as Loader\n        except ImportError as exc:\n            raise ImportError('PyTDC is required for live benchmark loading; run the pytdc pack install.sh first. Original error: ' + str(exc))\n        if not str(dataset_name or '').strip():\n            raise ValueError('dataset_name is required when local_csv is not supplied')\n        os.makedirs(data_dir, exist_ok=True)\n        kwargs = {'name': dataset_name, 'path': data_dir, 'print_stats': False}\n        if str(label_name or '').strip():\n            kwargs['label_name'] = label_name\n        try:\n            data = Loader(**kwargs)\n            df = data.get_data(format='df').copy()\n        except Exception as exc:\n            raise ValueError('PyTDC could not load/download dataset ' + str(dataset_name) + ': ' + str(exc) + '. If this machine is offline, download the Harvard Dataverse cache into data_dir or use local_csv.')\n        source_status = 'pytdc_live_or_cache'\n        resolved_name = dataset_name\n    if max_rows:\n        df = df.head(max_rows).copy()\n    if len(df) == 0:\n        raise ValueError('benchmark table is empty')\n    out_path = os.path.join(os.environ.get('SORCERY_WORK_DIR', '.'), out_file)\n    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)\n    df.to_csv(out_path, index=False)\n    vals = pd.to_numeric(df['Y'], errors='coerce')\n    unique = sorted(set(vals.dropna().tolist()))\n    n_positive = int((vals == 1).sum()) if unique and set(unique).issubset({0.0, 1.0}) else -1\n    if 'display' in globals():\n        display({'dataset': resolved_name, 'rows': len(df), 'source_status': source_status, 'n_positive': n_positive})\n    result = {'benchmark': out_path, 'n_rows': int(len(df)), 'n_positive': n_positive, 'dataset_name': str(resolved_name), 'status': source_status}\n    print(json.dumps(result, indent=2, default=str))\n    return result\n",
+        "function_name": "tdc_load_benchmark",
+        "dataset_name": "caco2",
+        "out_file": "${WORKSPACE}/data/qsar-results/qs-s0126/benchmark.csv",
+        "task": "ADME"
+      },
+      "ref": "custom:node_td0001",
+      "title": "TDC: Load Benchmark",
+      "kind": "script",
+      "label": "TDC: Load Benchmark",
+      "origin": "custom:node_td0001",
+      "language": "python",
+      "in": [
+        {
+          "id": "local_csv",
+          "name": "local_csv",
+          "dtype": "file",
+          "description": "Optional local TDC-shaped CSV",
+          "role": "data"
+        },
+        {
+          "id": "dataset_name",
+          "name": "dataset_name",
+          "dtype": "string",
+          "description": "TDC dataset name",
+          "role": "param"
+        },
+        {
+          "id": "task",
+          "name": "task",
+          "dtype": "string",
+          "description": "ADME or Tox",
+          "role": "param"
+        },
+        {
+          "id": "data_dir",
+          "name": "data_dir",
+          "dtype": "string",
+          "description": "PyTDC cache/download directory",
+          "role": "param"
+        },
+        {
+          "id": "label_name",
+          "name": "label_name",
+          "dtype": "string",
+          "description": "Optional TDC target label",
+          "role": "param"
+        },
+        {
+          "id": "max_rows",
+          "name": "max_rows",
+          "dtype": "int",
+          "description": "Optional row cap",
+          "role": "param"
+        },
+        {
+          "id": "out_file",
+          "name": "out_file",
+          "dtype": "file",
+          "description": "Normalized benchmark CSV",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "benchmark",
+          "name": "benchmark",
+          "dtype": "file",
+          "description": "Benchmark table CSV"
+        },
+        {
+          "id": "n_rows",
+          "name": "n_rows",
+          "dtype": "int",
+          "description": "Rows loaded"
+        },
+        {
+          "id": "n_positive",
+          "name": "n_positive",
+          "dtype": "int",
+          "description": "Positive labels or -1"
+        },
+        {
+          "id": "dataset_name",
+          "name": "dataset_name",
+          "dtype": "string",
+          "description": "Resolved dataset name"
+        },
+        {
+          "id": "status",
+          "name": "status",
+          "dtype": "string",
+          "description": "Load provenance"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Murcko scaffold split of the benchmark into train/valid/test",
+      "id": "split",
+      "params": {
+        "code": "def tdc_scaffold_split(benchmark_csv='', smiles_column='Drug', frac='0.7,0.1,0.2', seed=42, out_train='train.csv', out_valid='valid.csv', out_test='test.csv'):\n    \"\"\"Create the deterministic Murcko scaffold train/valid/test split used by PyTDC.\"\"\"\n    import os\n    import json\n    import random\n    import pandas as pd\n    from collections import defaultdict\n\n    if not benchmark_csv or not os.path.isfile(benchmark_csv):\n        raise ValueError('benchmark_csv is required and must exist: ' + str(benchmark_csv))\n    df = pd.read_csv(benchmark_csv)\n    if smiles_column not in df.columns:\n        raise ValueError('smiles_column not found: ' + str(smiles_column))\n    try:\n        parts = [float(x.strip()) for x in str(frac).split(',')]\n    except Exception:\n        raise ValueError('frac must be three comma-separated fractions, e.g. 0.7,0.1,0.2')\n    if len(parts) != 3 or min(parts) < 0 or abs(sum(parts) - 1.0) > 0.01 or parts[0] == 0:\n        raise ValueError('frac must be [train,valid,test], nonnegative, sum to 1, and have nonzero train fraction')\n    try:\n        seed = int(seed)\n    except Exception:\n        raise ValueError('seed must be an integer')\n    try:\n        from rdkit import Chem\n        from rdkit.Chem.Scaffolds import MurckoScaffold\n    except ImportError:\n        raise ImportError('rdkit is required for Murcko scaffold splitting; run the pytdc pack install.sh first')\n    random.seed(seed)\n    rows = df.index.tolist()\n    random.shuffle(rows)\n    scaffold_to_indices = defaultdict(list)\n    invalid = []\n    for idx in rows:\n        smi = str(df.at[idx, smiles_column])\n        mol = Chem.MolFromSmiles(smi)\n        if mol is None:\n            invalid.append((idx, smi))\n            continue\n        scaffold = MurckoScaffold.MurckoScaffoldSmiles(mol=mol, includeChirality=False)\n        scaffold_to_indices[scaffold].append(idx)\n    if invalid:\n        raise ValueError('invalid SMILES in ' + smiles_column + ': ' + '; '.join(str(x[0]) + '=' + x[1] for x in invalid[:5]))\n    scaffold_sets = [sorted(v) for k, v in sorted(scaffold_to_indices.items(), key=lambda kv: (len(kv[1]), kv[0]), reverse=True)]\n    train_cutoff = parts[0] * len(df)\n    valid_cutoff = (parts[0] + parts[1]) * len(df)\n    train_idx, valid_idx, test_idx = [], [], []\n    for scaffold_set in scaffold_sets:\n        if len(train_idx) + len(scaffold_set) > train_cutoff:\n            if len(train_idx) + len(valid_idx) + len(scaffold_set) > valid_cutoff:\n                test_idx += scaffold_set\n            else:\n                valid_idx += scaffold_set\n        else:\n            train_idx += scaffold_set\n    train = df.loc[sorted(train_idx)].copy()\n    valid = df.loc[sorted(valid_idx)].copy()\n    test = df.loc[sorted(test_idx)].copy()\n    workdir = os.environ.get('SORCERY_WORK_DIR', '.')\n    paths = []\n    for frame, name in [(train, out_train), (valid, out_valid), (test, out_test)]:\n        path = os.path.join(workdir, name)\n        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)\n        frame.to_csv(path, index=False)\n        paths.append(path)\n    if 'display' in globals():\n        display({'n_train': len(train), 'n_valid': len(valid), 'n_test': len(test), 'n_scaffolds': len(scaffold_to_indices)})\n    result = {'train': paths[0], 'valid': paths[1], 'test': paths[2], 'n_train': int(len(train)), 'n_valid': int(len(valid)), 'n_test': int(len(test)), 'n_scaffolds': int(len(scaffold_to_indices))}\n    print(json.dumps(result, indent=2, default=str))\n    return result\n",
+        "function_name": "tdc_scaffold_split",
+        "frac": "0.7,0.1,0.2",
+        "out_test": "${WORKSPACE}/data/qsar-results/qs-s0126/test.csv",
+        "out_train": "${WORKSPACE}/data/qsar-results/qs-s0126/train.csv",
+        "out_valid": "${WORKSPACE}/data/qsar-results/qs-s0126/valid.csv",
+        "seed": 42,
+        "smiles_column": "Drug"
+      },
+      "ref": "custom:node_td0003",
+      "title": "TDC: Scaffold Split",
+      "kind": "script",
+      "label": "TDC: Scaffold Split",
+      "origin": "custom:node_td0003",
+      "language": "python",
+      "in": [
+        {
+          "id": "benchmark_csv",
+          "name": "benchmark_csv",
+          "dtype": "file",
+          "description": "Input benchmark CSV",
+          "role": "data"
+        },
+        {
+          "id": "smiles_column",
+          "name": "smiles_column",
+          "dtype": "string",
+          "description": "SMILES column name",
+          "role": "param"
+        },
+        {
+          "id": "frac",
+          "name": "frac",
+          "dtype": "string",
+          "description": "train,valid,test fractions",
+          "role": "param"
+        },
+        {
+          "id": "seed",
+          "name": "seed",
+          "dtype": "int",
+          "description": "Random seed",
+          "role": "param"
+        },
+        {
+          "id": "out_train",
+          "name": "out_train",
+          "dtype": "file",
+          "description": "Training CSV filename",
+          "role": "sink"
+        },
+        {
+          "id": "out_valid",
+          "name": "out_valid",
+          "dtype": "file",
+          "description": "Validation CSV filename",
+          "role": "sink"
+        },
+        {
+          "id": "out_test",
+          "name": "out_test",
+          "dtype": "file",
+          "description": "Test CSV filename",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "train",
+          "name": "train",
+          "dtype": "file",
+          "description": "Training CSV"
+        },
+        {
+          "id": "valid",
+          "name": "valid",
+          "dtype": "file",
+          "description": "Validation CSV"
+        },
+        {
+          "id": "test",
+          "name": "test",
+          "dtype": "file",
+          "description": "Test CSV"
+        },
+        {
+          "id": "n_train",
+          "name": "n_train",
+          "dtype": "int",
+          "description": "Training rows"
+        },
+        {
+          "id": "n_valid",
+          "name": "n_valid",
+          "dtype": "int",
+          "description": "Validation rows"
+        },
+        {
+          "id": "n_test",
+          "name": "n_test",
+          "dtype": "int",
+          "description": "Test rows"
+        },
+        {
+          "id": "n_scaffolds",
+          "name": "n_scaffolds",
+          "dtype": "int",
+          "description": "Scaffold groups"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Train RF regressor on the scaffold-split training set",
+      "id": "train",
+      "params": {
+        "code": "def qsar_train(csv_path=\"\", smiles_column=\"smiles\", target_column=\"target\", model_type=\"rf\", task=\"regression\", fp_radius=2, fp_bits=2048, test_size=0.2, output_pickle=\"data/qsar/model.pkl\"):\n    import os, pickle\n    import numpy as np\n    import pandas as pd\n    from rdkit import Chem\n    from rdkit.Chem import rdFingerprintGenerator\n    from sklearn.ensemble import RandomForestRegressor, RandomForestClassifier, GradientBoostingRegressor, GradientBoostingClassifier\n    from sklearn.svm import SVR, SVC\n    from sklearn.model_selection import train_test_split\n    from sklearn.metrics import mean_squared_error, mean_absolute_error, r2_score, accuracy_score, f1_score, roc_auc_score\n\n    if not csv_path or not os.path.isfile(csv_path):\n        raise ValueError(f\"csv_path is not a file: {csv_path}\")\n    t = pd.read_csv(csv_path, sep=None, engine=\"python\")\n    for c in (smiles_column, target_column):\n        if c not in t.columns:\n            raise ValueError(f\"column '{c}' not in {csv_path}; have {list(t.columns)}\")\n\n    gen = rdFingerprintGenerator.GetMorganGenerator(radius=int(fp_radius), fpSize=int(fp_bits))\n    X, y, fps, kept = [], [], [], []\n    bad = 0\n    for smi, tgt in zip(t[smiles_column], t[target_column]):\n        mol = Chem.MolFromSmiles(str(smi))\n        if mol is None or pd.isna(tgt):\n            bad += 1\n            continue\n        fp = gen.GetFingerprint(mol)\n        X.append(np.array(fp)); y.append(tgt); fps.append(fp); kept.append(smi)\n    if len(X) < 10:\n        raise ValueError(f\"Only {len(X)} usable rows \u2014 need at least 10 (skipped {bad})\")\n    X = np.array(X); y = np.array(y)\n\n    mt = str(model_type).lower()\n    is_clf = str(task).lower() == \"classification\"\n    if is_clf:\n        model = {\"rf\": RandomForestClassifier, \"gbm\": GradientBoostingClassifier, \"svm\": SVC}.get(mt)\n        model = model(n_estimators=200, random_state=0) if mt in (\"rf\", \"gbm\") else SVC(probability=True, random_state=0)\n    else:\n        model = RandomForestRegressor(n_estimators=300, random_state=0) if mt == \"rf\" else (GradientBoostingRegressor(random_state=0) if mt == \"gbm\" else SVR())\n\n    Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=float(test_size), random_state=0)\n    model.fit(Xtr, ytr)\n    pred = model.predict(Xte)\n\n    if is_clf:\n        metrics = {\"accuracy\": float(accuracy_score(yte, pred)), \"f1\": float(f1_score(yte, pred, average=\"weighted\"))}\n        try:\n            metrics[\"roc_auc\"] = float(roc_auc_score(yte, model.predict_proba(Xte)[:, 1] if len(set(y)) == 2 else model.predict_proba(Xte), multi_class=\"ovr\"))\n        except Exception:\n            pass\n    else:\n        metrics = {\"r2\": float(r2_score(yte, pred)), \"rmse\": float(np.sqrt(mean_squared_error(yte, pred))), \"mae\": float(mean_absolute_error(yte, pred))}\n    metrics[\"skipped_rows\"] = bad\n\n    os.makedirs(os.path.dirname(os.path.abspath(output_pickle)) or \".\", exist_ok=True)\n    with open(output_pickle, \"wb\") as f:\n        pickle.dump({\"model\": model, \"train_fps\": fps, \"train_smiles\": kept, \"task\": task, \"fp_radius\": int(fp_radius), \"fp_bits\": int(fp_bits), \"target\": target_column}, f)\n\n    result = {\"model_pickle\": os.path.abspath(output_pickle), \"metrics\": metrics, \"num_train\": len(Xtr), \"num_test\": len(Xte)}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "qsar_train",
+        "csv_path": "${WORKSPACE}/data/qsar-results/qs-s0126/train.csv",
+        "model_type": "rf",
+        "output_pickle": "${WORKSPACE}/data/qsar-results/qs-s0126/model.pkl",
+        "smiles_column": "Drug",
+        "target_column": "Y",
+        "task": "regression"
+      },
+      "ref": "custom:node_a34bfe4c",
+      "title": "QSAR: Train Model",
+      "kind": "script",
+      "label": "QSAR: Train Model",
+      "origin": "custom:node_a34bfe4c",
+      "language": "python",
+      "in": [
+        {
+          "id": "csv_path",
+          "name": "csv_path",
+          "dtype": "file",
+          "description": "CSV/TSV with a SMILES column and a numeric/binary target column",
+          "role": "sink"
+        },
+        {
+          "id": "smiles_column",
+          "name": "smiles_column",
+          "dtype": "string",
+          "description": "Name of the SMILES column",
+          "role": "param"
+        },
+        {
+          "id": "target_column",
+          "name": "target_column",
+          "dtype": "string",
+          "description": "Name of the property/activity column to predict",
+          "role": "param"
+        },
+        {
+          "id": "model_type",
+          "name": "model_type",
+          "dtype": "string",
+          "description": "rf | gbm | svm \u2014 RandomForest, GradientBoosting, or Support Vector Machine",
+          "role": "param"
+        },
+        {
+          "id": "task",
+          "name": "task",
+          "dtype": "string",
+          "description": "regression | classification",
+          "role": "param"
+        },
+        {
+          "id": "fp_radius",
+          "name": "fp_radius",
+          "dtype": "int",
+          "description": "Morgan fingerprint radius",
+          "role": "param"
+        },
+        {
+          "id": "fp_bits",
+          "name": "fp_bits",
+          "dtype": "int",
+          "description": "Fingerprint size in bits",
+          "role": "param"
+        },
+        {
+          "id": "test_size",
+          "name": "test_size",
+          "dtype": "float",
+          "description": "Fraction held out for evaluation, e.g. 0.2",
+          "role": "param"
+        },
+        {
+          "id": "output_pickle",
+          "name": "output_pickle",
+          "dtype": "string",
+          "description": "",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "model_pickle",
+          "name": "model_pickle",
+          "dtype": "file",
+          "description": "Pickled {model, fingerprints, metadata} \u2014 feed to Predict / Importance / Applicability nodes"
+        },
+        {
+          "id": "metrics",
+          "name": "metrics",
+          "dtype": "dict",
+          "description": "Held-out metrics (R\u00b2/RMSE/MAE or accuracy/F1/ROC-AUC)"
+        },
+        {
+          "id": "num_train",
+          "name": "num_train",
+          "dtype": "int",
+          "description": "Training-set size"
+        },
+        {
+          "id": "num_test",
+          "name": "num_test",
+          "dtype": "int",
+          "description": "Test-set size"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 138
+      }
+    },
+    {
+      "id": "join",
+      "kind": "script",
+      "ref": "sys:script:python",
+      "label": "TDC X: Predict Join",
+      "params": {
+        "out_csv": "${WORKSPACE}/data/qsar-results/qs-s0126/predictions.csv",
+        "code": "def tdc_predict_join(model_pickle='', test_csv='', out_csv='predictions.csv'):\n    import os, pickle\n    import numpy as np\n    import pandas as pd\n    from rdkit import Chem, RDLogger\n    from rdkit.Chem import rdFingerprintGenerator\n    RDLogger.DisableLog('rdApp.error')\n    if not model_pickle or not os.path.isfile(model_pickle):\n        raise ValueError('model_pickle is not a file: ' + str(model_pickle))\n    if not test_csv or not os.path.isfile(test_csv):\n        raise ValueError('test_csv is not a file: ' + str(test_csv))\n    obj = pickle.load(open(model_pickle, 'rb'))\n    model = obj['model'] if isinstance(obj, dict) else obj\n    task = obj.get('task', 'regression') if isinstance(obj, dict) else 'regression'\n    radius = int(obj.get('fp_radius', 2)) if isinstance(obj, dict) else 2\n    bits = int(obj.get('fp_bits', 2048)) if isinstance(obj, dict) else 2048\n    gen = rdFingerprintGenerator.GetMorganGenerator(radius=radius, fpSize=bits)\n    d = pd.read_csv(test_csv)\n    X, y, keep, ids = [], [], [], []\n    for i, row in d.iterrows():\n        smi = str(row.get('Drug', ''))\n        tgt = row.get('Y')\n        m = Chem.MolFromSmiles(smi)\n        if m is None or pd.isna(tgt):\n            continue\n        X.append(np.array(gen.GetFingerprint(m))); y.append(tgt); keep.append(smi)\n        ids.append(row.get('Drug_ID', 'ROW%d' % (i + 1)))\n    if not X:\n        raise ValueError('no usable rows in ' + str(test_csv))\n    X = np.array(X)\n    if str(task).lower() == 'classification':\n        pred = model.predict_proba(X)[:, 1]\n    else:\n        pred = model.predict(X)\n    out = pd.DataFrame({'Drug_ID': ids, 'Drug': keep, 'Y': y, 'pred': pred})\n    path = out_csv if os.path.isabs(out_csv) else os.path.join(os.environ.get('SORCERY_WORK_DIR', '.'), out_csv)\n    os.makedirs(os.path.dirname(path) or '.', exist_ok=True)\n    out.to_csv(path, index=False)\n    print('joined predictions:', len(out), 'rows ->', path)\n    return {'pred_csv': path, 'n_rows': len(out)}",
+        "function_name": "tdc_predict_join"
+      },
+      "tags": [],
+      "tunables": [],
+      "env": {},
+      "in": [
+        {
+          "id": "model_pickle",
+          "name": "model_pickle",
+          "dtype": "string",
+          "description": "",
+          "role": "param"
+        },
+        {
+          "id": "test_csv",
+          "name": "test_csv",
+          "dtype": "string",
+          "description": "",
+          "role": "param"
+        },
+        {
+          "id": "out_csv",
+          "name": "out_csv",
+          "dtype": "file",
+          "description": "",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "pred_csv",
+          "name": "pred_csv",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "n_rows",
+          "name": "n_rows",
+          "dtype": "int",
+          "description": ""
+        }
+      ],
+      "description": "Apply the trained model to the test split and join predictions with Y",
+      "title": "TDC X: Predict Join",
+      "language": "python",
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 900,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Spearman rank correlation of test-split predictions vs Caco-2 labels",
+      "id": "eval",
+      "params": {
+        "code": "def tdc_evaluate(benchmark_csv='', y_column='Y', pred_column='pred', metric='roc-auc', threshold=0.5, out_file='tdc_metrics.json'):\n    \"\"\"Evaluate numeric predictions on a TDC-shaped table using canonical TDC-style metrics.\"\"\"\n    import os\n    import json\n    import math\n    import pandas as pd\n    import numpy as np\n\n    if not benchmark_csv or not os.path.isfile(benchmark_csv):\n        raise ValueError('benchmark_csv is required and must exist: ' + str(benchmark_csv))\n    df = pd.read_csv(benchmark_csv)\n    if y_column not in df.columns:\n        raise ValueError('y_column not found: ' + str(y_column))\n    if pred_column not in df.columns:\n        raise ValueError('pred_column not found: ' + str(pred_column))\n    y = pd.to_numeric(df[y_column], errors='coerce').to_numpy(dtype=float)\n    p = pd.to_numeric(df[pred_column], errors='coerce').to_numpy(dtype=float)\n    keep = np.isfinite(y) & np.isfinite(p)\n    y = y[keep]\n    p = p[keep]\n    if len(y) < 2:\n        raise ValueError('at least two finite y/prediction rows are required')\n    try:\n        threshold = float(threshold)\n    except Exception:\n        raise ValueError('threshold must be numeric')\n    metric_in = str(metric or '').strip().lower()\n    aliases = {'roc_auc': 'roc-auc', 'auroc': 'roc-auc', 'avg-roc-auc': 'roc-auc', 'pr_auc': 'pr-auc', 'auprc': 'pr-auc', 'avg-pr-auc': 'pr-auc', 'rmse': 'mse-root', 'r2': 'r2'}\n    m = aliases.get(metric_in, metric_in)\n    allowed = {'roc-auc','pr-auc','accuracy','precision','recall','f1','mae','mse','mse-root','pcc','spearman','r2'}\n    if m not in allowed:\n        raise ValueError('unsupported metric ' + str(metric) + '; supported: ' + ', '.join(sorted(allowed)))\n    try:\n        from sklearn.metrics import roc_auc_score, average_precision_score, accuracy_score, precision_score, recall_score, f1_score, mean_absolute_error, mean_squared_error, r2_score\n    except ImportError:\n        raise ImportError('scikit-learn is required; run the pytdc pack install.sh first')\n    binary_classes = sorted(set(y.tolist()))\n    is_binary = set(binary_classes).issubset({0.0, 1.0})\n    if m == 'roc-auc':\n        if not is_binary:\n            raise ValueError('roc-auc requires binary labels 0/1')\n        score = float(roc_auc_score(y, p))\n    elif m == 'pr-auc':\n        if not is_binary:\n            raise ValueError('pr-auc requires binary labels 0/1')\n        score = float(average_precision_score(y, p))\n    elif m in ('accuracy','precision','recall','f1'):\n        yb = (y >= threshold).astype(int)\n        pb = (p >= threshold).astype(int)\n        if m == 'accuracy':\n            score = float(accuracy_score(yb, pb))\n        elif m == 'precision':\n            score = float(precision_score(yb, pb, zero_division=0))\n        elif m == 'recall':\n            score = float(recall_score(yb, pb, zero_division=0))\n        else:\n            score = float(f1_score(yb, pb, zero_division=0))\n    elif m == 'mae':\n        score = float(mean_absolute_error(y, p))\n    elif m == 'mse':\n        score = float(mean_squared_error(y, p))\n    elif m == 'mse-root':\n        score = float(math.sqrt(mean_squared_error(y, p)))\n    elif m == 'r2':\n        score = float(r2_score(y, p))\n    else:\n        ym = y - float(np.mean(y))\n        pm = p - float(np.mean(p))\n        denom = float(np.sqrt(np.sum(ym * ym) * np.sum(pm * pm)))\n        if denom == 0.0:\n            score = 0.0\n        else:\n            pcc = float(np.sum(ym * pm) / denom)\n            if m == 'pcc':\n                score = pcc\n            else:\n                ry = pd.Series(y).rank().to_numpy(dtype=float)\n                rp = pd.Series(p).rank().to_numpy(dtype=float)\n                rym = ry - float(np.mean(ry))\n                rpm = rp - float(np.mean(rp))\n                rden = float(np.sqrt(np.sum(rym * rym) * np.sum(rpm * rpm)))\n                score = float(np.sum(rym * rpm) / rden) if rden else 0.0\n    payload = {'metric': m, 'score': score, 'n_rows': int(len(y)), 'y_column': y_column, 'pred_column': pred_column, 'threshold': threshold, 'implementation': 'sklearn-compatible-tdc-metrics'}\n    out_path = os.path.join(os.environ.get('SORCERY_WORK_DIR', '.'), out_file)\n    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)\n    with open(out_path, 'w', encoding='utf-8') as fh:\n        json.dump(payload, fh, indent=2)\n    if 'display' in globals():\n        display(payload)\n    result = {'metrics': out_path, 'score': score, 'metric': m, 'n_rows': int(len(y))}\n    print(json.dumps(result, indent=2, default=str))\n    return result\n",
+        "function_name": "tdc_evaluate",
+        "metric": "spearman",
+        "out_file": "${WORKSPACE}/data/qsar-results/qs-s0126/metrics.json",
+        "pred_column": "pred",
+        "y_column": "Y"
+      },
+      "ref": "custom:node_td0002",
+      "title": "TDC: Evaluate",
+      "kind": "script",
+      "label": "TDC: Evaluate",
+      "origin": "custom:node_td0002",
+      "language": "python",
+      "in": [
+        {
+          "id": "benchmark_csv",
+          "name": "benchmark_csv",
+          "dtype": "file",
+          "description": "TDC-shaped table with labels/predictions",
+          "role": "data"
+        },
+        {
+          "id": "y_column",
+          "name": "y_column",
+          "dtype": "string",
+          "description": "Label column",
+          "role": "param"
+        },
+        {
+          "id": "pred_column",
+          "name": "pred_column",
+          "dtype": "string",
+          "description": "Prediction column",
+          "role": "param"
+        },
+        {
+          "id": "metric",
+          "name": "metric",
+          "dtype": "string",
+          "description": "Metric name",
+          "role": "param"
+        },
+        {
+          "id": "threshold",
+          "name": "threshold",
+          "dtype": "float",
+          "description": "Binary prediction threshold",
+          "role": "param"
+        },
+        {
+          "id": "out_file",
+          "name": "out_file",
+          "dtype": "file",
+          "description": "Metrics JSON filename",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "metrics",
+          "name": "metrics",
+          "dtype": "file",
+          "description": "Metrics JSON"
+        },
+        {
+          "id": "score",
+          "name": "score",
+          "dtype": "float",
+          "description": "Metric score"
+        },
+        {
+          "id": "metric",
+          "name": "metric",
+          "dtype": "string",
+          "description": "Normalized metric"
+        },
+        {
+          "id": "n_rows",
+          "name": "n_rows",
+          "dtype": "int",
+          "description": "Finite rows evaluated"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 1200,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "in_bench.value",
+      "to": "load.local_csv"
+    },
+    {
+      "from": "load.benchmark",
+      "to": "split.benchmark_csv"
+    },
+    {
+      "from": "train.model_pickle",
+      "to": "join.model_pickle"
+    },
+    {
+      "from": "split.test",
+      "to": "join.test_csv"
+    },
+    {
+      "from": "join.pred_csv",
+      "to": "eval.benchmark_csv"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

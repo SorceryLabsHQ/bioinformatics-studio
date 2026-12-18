@@ -1,0 +1,474 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a243f0a8f629d392",
+  "name": "rd-l04-3d-alignment",
+  "meta": {
+    "created": "2026-12-05T02:02:55.094Z",
+    "modified": "2026-12-05T02:02:55.094Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Naproxen SMILES probe for 3D work",
+      "id": "nap_smiles",
+      "ref": "sys:data:string",
+      "title": "probe_l_alanine",
+      "kind": "tool",
+      "label": "probe_l_alanine",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "C[C@H](N)C(=O)O"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Aspirin SMILES reference for alignment",
+      "id": "asp_ref",
+      "ref": "sys:data:string",
+      "title": "ref_d_alanine",
+      "kind": "tool",
+      "label": "ref_d_alanine",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "C[C@@H](N)C(=O)O"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 138
+      }
+    },
+    {
+      "desc": "Embed and optimize an l-alanine conformer",
+      "id": "conformer",
+      "ref": "custom:node_ad1a2778",
+      "title": "Generate Conformer",
+      "kind": "script",
+      "label": "Generate Conformer",
+      "origin": "custom:node_ad1a2778",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        },
+        {
+          "id": "random_seed",
+          "name": "random_seed",
+          "dtype": "int",
+          "description": "Random seed for reproducible embedding",
+          "role": "param"
+        },
+        {
+          "id": "optimize",
+          "name": "optimize",
+          "dtype": "bool",
+          "description": "Run force-field optimization after embedding",
+          "role": "param"
+        },
+        {
+          "id": "max_iters",
+          "name": "max_iters",
+          "dtype": "int",
+          "description": "Force-field optimization iteration cap",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "molblock_3d",
+          "name": "molblock_3d",
+          "dtype": "string",
+          "description": "Mol block with embedded + optimized 3D coordinates"
+        },
+        {
+          "id": "converged",
+          "name": "converged",
+          "dtype": "bool",
+          "description": "True if force-field optimization converged"
+        },
+        {
+          "id": "force_field",
+          "name": "force_field",
+          "dtype": "string",
+          "description": "Force field used: mmff | uff | none"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def generate_conformer(smiles=\"\", random_seed=42, optimize=True, max_iters=500):\n    from rdkit import Chem\n    from rdkit.Chem import AllChem\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n    mol = Chem.AddHs(mol)\n\n    params = AllChem.ETKDGv3()\n    params.randomSeed = int(random_seed)\n    if AllChem.EmbedMolecule(mol, params) != 0:\n        raise ValueError(\"3D embedding failed\")\n\n    converged = True\n    force_field = \"none\"\n    if optimize:\n        if AllChem.MMFFHasAllMoleculeParams(mol):\n            force_field = \"mmff\"\n            converged = AllChem.MMFFOptimizeMolecule(mol, maxIters=int(max_iters)) == 0\n        else:\n            force_field = \"uff\"\n            converged = AllChem.UFFOptimizeMolecule(mol, maxIters=int(max_iters)) == 0\n\n    result = {\n        \"molblock_3d\": Chem.MolToMolBlock(mol),\n        \"converged\": converged,\n        \"force_field\": force_field,\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "generate_conformer",
+        "optimize": true,
+        "random_seed": 11
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "desc": "3D shape descriptors of l-alanine",
+      "id": "desc3d",
+      "ref": "custom:node_ef3ecab5",
+      "title": "Calculate 3D Descriptors",
+      "kind": "script",
+      "label": "Calculate 3D Descriptors",
+      "origin": "custom:node_ef3ecab5",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        },
+        {
+          "id": "random_seed",
+          "name": "random_seed",
+          "dtype": "int",
+          "description": "Random seed for reproducible ETKDG embedding",
+          "role": "param"
+        },
+        {
+          "id": "optimize",
+          "name": "optimize",
+          "dtype": "bool",
+          "description": "Run MMFF (fallback UFF) geometry optimization after embedding",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "descriptors_3d",
+          "name": "descriptors_3d",
+          "dtype": "dict",
+          "description": "3D shape descriptors: PMI1-3, NPR1-2, asphericity, eccentricity, inertial shape factor, radius of gyration, spherocity index, PBF",
+          "fields": [
+            "PMI1",
+            "PMI2",
+            "PMI3",
+            "NPR1",
+            "NPR2",
+            "Asphericity",
+            "Eccentricity",
+            "InertialShapeFactor",
+            "RadiusOfGyration",
+            "SpherocityIndex",
+            "PBF"
+          ]
+        },
+        {
+          "id": "molblock_3d",
+          "name": "molblock_3d",
+          "dtype": "string",
+          "description": "Mol block with 3D coordinates"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def calculate_3d_descriptors(smiles=\"\", random_seed=42, optimize=True):\n    from rdkit import Chem\n    from rdkit.Chem import AllChem, rdMolDescriptors\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n    mol = Chem.AddHs(mol)\n\n    params = AllChem.ETKDGv3()\n    params.randomSeed = int(random_seed)\n    if AllChem.EmbedMolecule(mol, params) != 0:\n        raise ValueError(\"3D embedding failed\")\n\n    if optimize:\n        if AllChem.MMFFHasAllMoleculeParams(mol):\n            AllChem.MMFFOptimizeMolecule(mol)\n        else:\n            AllChem.UFFOptimizeMolecule(mol)\n\n    descriptors_3d = {\n        \"PMI1\": rdMolDescriptors.CalcPMI1(mol),\n        \"PMI2\": rdMolDescriptors.CalcPMI2(mol),\n        \"PMI3\": rdMolDescriptors.CalcPMI3(mol),\n        \"NPR1\": rdMolDescriptors.CalcNPR1(mol),\n        \"NPR2\": rdMolDescriptors.CalcNPR2(mol),\n        \"Asphericity\": rdMolDescriptors.CalcAsphericity(mol),\n        \"Eccentricity\": rdMolDescriptors.CalcEccentricity(mol),\n        \"InertialShapeFactor\": rdMolDescriptors.CalcInertialShapeFactor(mol),\n        \"RadiusOfGyration\": rdMolDescriptors.CalcRadiusOfGyration(mol),\n        \"SpherocityIndex\": rdMolDescriptors.CalcSpherocityIndex(mol),\n        \"PBF\": rdMolDescriptors.CalcPBF(mol),\n    }\n    result = {\"descriptors_3d\": descriptors_3d, \"molblock_3d\": Chem.MolToMolBlock(mol)}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "calculate_3d_descriptors",
+        "random_seed": 11
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 216
+      }
+    },
+    {
+      "desc": "Superpose l-alanine onto its d-enantiomer (GetBestRMS needs identical heavy-atom+H skeletons)",
+      "id": "align",
+      "ref": "custom:node_7902217f",
+      "title": "Align Molecules",
+      "kind": "script",
+      "label": "Align Molecules",
+      "origin": "custom:node_7902217f",
+      "language": "python",
+      "in": [
+        {
+          "id": "reference",
+          "name": "reference",
+          "dtype": "string",
+          "description": "Reference molecule: SMILES or 3D mol block",
+          "role": "param"
+        },
+        {
+          "id": "probe",
+          "name": "probe",
+          "dtype": "string",
+          "description": "Molecule to align onto the reference: SMILES or 3D mol block",
+          "role": "param"
+        },
+        {
+          "id": "random_seed",
+          "name": "random_seed",
+          "dtype": "int",
+          "description": "Random seed used when a conformer must be generated",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "rmsd",
+          "name": "rmsd",
+          "dtype": "float",
+          "description": "Best RMSD between the aligned probe and the reference"
+        },
+        {
+          "id": "aligned_molblock",
+          "name": "aligned_molblock",
+          "dtype": "string",
+          "description": "Mol block of the probe in the aligned pose"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "m",
+          "name": "m",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def align_molecules(reference=\"\", probe=\"\", random_seed=42):\n    from rdkit import Chem\n    from rdkit.Chem import AllChem, rdMolAlign\n\n    def _mol3d(text):\n        m = Chem.MolFromMolBlock(text) if (\"V2000\" in text or \"V3000\" in text or \"M  END\" in text) else Chem.MolFromSmiles(text)\n        if m is None:\n            raise ValueError(f\"Could not parse molecule: {text[:80]}\")\n        if m.GetNumConformers() == 0:\n            m = Chem.AddHs(m)\n            params = AllChem.ETKDGv3()\n            params.randomSeed = int(random_seed)\n            if AllChem.EmbedMolecule(m, params) != 0:\n                raise ValueError(\"3D embedding failed for input molecule\")\n            if AllChem.MMFFHasAllMoleculeParams(m):\n                AllChem.MMFFOptimizeMolecule(m)\n            else:\n                AllChem.UFFOptimizeMolecule(m)\n        return m\n\n    ref = _mol3d(reference)\n    prb = _mol3d(probe)\n\n    # GetBestRMS matches substructures with chirality, so enantiomer pairs\n    # (identical skeletons, opposite stereo) fail with \"No sub-structure\n    # match found\". Match on stereo-stripped copies (atom order preserved),\n    # then copy the aligned coordinates back onto the real probe.\n    ref_ns = Chem.Mol(ref); Chem.RemoveStereochemistry(ref_ns)\n    prb_ns = Chem.Mol(prb); Chem.RemoveStereochemistry(prb_ns)\n    rmsd = rdMolAlign.GetBestRMS(prb_ns, ref_ns)\n    conf_p = prb.GetConformer(); conf_ns = prb_ns.GetConformer()\n    for i in range(prb.GetNumAtoms()):\n        conf_p.SetAtomPosition(i, conf_ns.GetAtomPosition(i))\n\n    result = {\"rmsd\": rmsd, \"aligned_molblock\": Chem.MolToMolBlock(prb)}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "align_molecules",
+        "random_seed": 11
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 406
+      }
+    },
+    {
+      "desc": "Export the aligned conformer as SDF + NGL spec",
+      "id": "ngl",
+      "ref": "custom:node_b4e7c2a1",
+      "title": "Molblock to NGL Spec",
+      "kind": "script",
+      "label": "Molblock to NGL Spec",
+      "origin": "custom:node_b4e7c2a1",
+      "language": "python",
+      "in": [
+        {
+          "id": "molblock_3d",
+          "name": "molblock_3d",
+          "dtype": "string",
+          "description": "3D mol block (e.g. from Generate Conformer)",
+          "role": "param"
+        },
+        {
+          "id": "output_path",
+          "name": "output_path",
+          "dtype": "file",
+          "description": "SDF destination path, e.g. out/conformer_3d.sdf",
+          "role": "sink"
+        },
+        {
+          "id": "name",
+          "name": "name",
+          "dtype": "string",
+          "description": "Display name in the NGL viewer",
+          "role": "param"
+        },
+        {
+          "id": "representation",
+          "name": "representation",
+          "dtype": "string",
+          "description": "NGL representation: ball+stick, licorice, spacefill, line...",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "structures",
+          "name": "structures",
+          "dtype": "any",
+          "description": "NGL structures spec list \u2014 connect to the NGL Viewer 'structures' input"
+        },
+        {
+          "id": "sdf_path",
+          "name": "sdf_path",
+          "dtype": "file",
+          "description": "Absolute path of the written SDF file"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def molblock_to_ngl_structures(molblock_3d=\"\", output_path=\"out/conformer_3d.sdf\", name=\"conformer\", representation=\"ball+stick\"):\n    import os\n    import json as _json\n\n    path = os.path.abspath(output_path or \"conformer_3d.sdf\")\n    os.makedirs(os.path.dirname(path), exist_ok=True)\n    with open(path, \"w\") as f:\n        f.write(molblock_3d)\n        if not molblock_3d.rstrip().endswith(\"$$$$\"):\n            f.write(\"\\n$$$$\\n\")\n\n    structures = [{\"file_path\": path, \"file_type\": \"sdf\", \"representation\": representation, \"name\": name}]\n    result = {\"structures\": structures, \"sdf_path\": path}\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "molblock_to_ngl_structures",
+        "output_path": "${WORKSPACE}/data/rdkit-dataset/results/long/rd-l04/l_alanine_aligned.sdf",
+        "name": "l_alanine_aligned"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Re-read the exported SDF to confirm integrity",
+      "id": "read_sdf",
+      "ref": "custom:node_0fbab288",
+      "title": "Read SDF Back",
+      "kind": "script",
+      "label": "Read SDF Back",
+      "origin": "custom:node_0fbab288",
+      "language": "python",
+      "in": [
+        {
+          "id": "file_path",
+          "name": "file_path",
+          "dtype": "file",
+          "description": "Path to an .sdf/.sd, .smi, .csv or .tsv molecule file",
+          "role": "data"
+        },
+        {
+          "id": "smiles_column",
+          "name": "smiles_column",
+          "dtype": "string",
+          "description": "Header name of the SMILES column (CSV/TSV inputs)",
+          "role": "param"
+        },
+        {
+          "id": "name_column",
+          "name": "name_column",
+          "dtype": "string",
+          "description": "Header name of the name column (optional)",
+          "role": "param"
+        },
+        {
+          "id": "delimiter",
+          "name": "delimiter",
+          "dtype": "string",
+          "description": "Column delimiter override (e.g. ',' or tab); auto-detected from extension when empty",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "records",
+          "name": "records",
+          "dtype": "list",
+          "description": "List of record dicts: smiles + all properties from the file"
+        },
+        {
+          "id": "smiles_list",
+          "name": "smiles_list",
+          "dtype": "list",
+          "description": "Canonical SMILES for every record"
+        },
+        {
+          "id": "num_records",
+          "name": "num_records",
+          "dtype": "int",
+          "description": "Number of molecules read"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def read_molecule_file(file_path=\"\", smiles_column=\"smiles\", name_column=\"\", delimiter=\"\"):\n    import os\n    import csv\n    from rdkit import Chem\n\n    ext = os.path.splitext(file_path)[1].lower()\n    records = []\n\n    if ext in (\".sdf\", \".sd\"):\n        for mol in Chem.SDMolSupplier(file_path):\n            if mol is None:\n                continue\n            rec = mol.GetPropsAsDict()\n            rec[\"smiles\"] = Chem.MolToSmiles(mol)\n            rec[\"molblock\"] = Chem.MolToMolBlock(mol)\n            records.append(rec)\n    else:\n        with open(file_path, newline=\"\") as f:\n            lines = [ln for ln in f.read().splitlines() if ln.strip()]\n        if lines:\n            delim = delimiter\n            if not delim:\n                delim = \"\\t\" if ext == \".tsv\" else (\",\" if ext == \".csv\" else \" \")\n            if delim == \"\\\\t\":\n                delim = \"\\t\"\n            rows = list(csv.reader(lines, delimiter=delim))\n            header = None\n            if rows and smiles_column in [c.strip() for c in rows[0]]:\n                header = [c.strip() for c in rows[0]]\n                rows = rows[1:]\n            for row in rows:\n                if not row:\n                    continue\n                rec = {}\n                if header:\n                    rec = {header[i]: row[i] for i in range(min(len(header), len(row)))}\n                    smi = rec.get(smiles_column, row[0])\n                else:\n                    smi = row[0].strip()\n                    if len(row) > 1:\n                        rec[\"name\"] = row[1].strip()\n                mol = Chem.MolFromSmiles(smi)\n                if mol is None:\n                    continue\n                rec[\"smiles\"] = Chem.MolToSmiles(mol)\n                records.append(rec)\n\n    result = {\n        \"records\": records,\n        \"smiles_list\": [r[\"smiles\"] for r in records],\n        \"num_records\": len(records),\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "read_molecule_file"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 900,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "nap_smiles.value",
+      "to": "conformer.smiles"
+    },
+    {
+      "from": "nap_smiles.value",
+      "to": "desc3d.smiles"
+    },
+    {
+      "from": "nap_smiles.value",
+      "to": "align.probe"
+    },
+    {
+      "from": "asp_ref.value",
+      "to": "align.reference"
+    },
+    {
+      "from": "align.aligned_molblock",
+      "to": "ngl.molblock_3d"
+    },
+    {
+      "from": "ngl.sdf_path",
+      "to": "read_sdf.file_path"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

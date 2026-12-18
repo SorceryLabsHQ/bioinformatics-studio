@@ -1,0 +1,1 @@
+{"base_url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils", "endpoints": ["/esearch.fcgi?db=snp&term={term}&retmode=json", "/esummary.fcgi?db=snp&id={ids}&retmode=json", "/efetch.fcgi?db=snp&id={ids}&retmode=xml"], "note": "dbSNP via NCBI E-utilities (db=snp) — rs ids as 'rs429358' in term; esearch → uid list → esummary for rsid, gene, clinical significance, position."}

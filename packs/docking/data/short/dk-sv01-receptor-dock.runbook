@@ -1,0 +1,389 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a24411936900dc67",
+  "name": "dk-sv01-receptor-dock",
+  "meta": {
+    "created": "2026-12-05T02:38:52.265Z",
+    "modified": "2026-12-05T02:38:52.265Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "6LU7 receptor PDB for preparation",
+      "id": "in_rec",
+      "params": {
+        "value": "${WORKSPACE}/data/docking-dataset/inputs/receptors/6lu7.pdb"
+      },
+      "ref": "sys:data:string",
+      "title": "6lu7_protein_pdb",
+      "kind": "tool",
+      "label": "6lu7_protein_pdb",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Prepare rigid receptor PDBQT from 6LU7",
+      "id": "preprec",
+      "params": {
+        "code": "#!/bin/bash\nset -euo pipefail\n\n# Input variables (will become input handles)\nCONDA_ENV=\"${CONDA_ENV:-docking-biostudio}\"\nRECEPTOR_PDB=\"\"\nOUTPUT_PREFIX=\"out/docking/receptor\"\nBOX_ENVELOPING=\"\"\nPADDING=5.0\nCENTER=\"\"\nBOX_SIZE=\"\"\nFLEX_RESIDUES=\"\"\nALLOW_BAD_RES=\"true\"\n\n# Activate conda environment\nif command -v conda &>/dev/null; then\n    set +u\n    eval \"$(conda shell.bash hook)\"\n    conda activate \"$CONDA_ENV\"\n    set -u\n    echo \"Activated conda env: $CONDA_ENV\"\nelse\n    echo \"Conda not found - running in current environment\"\nfi\n\nif [ ! -f \"$RECEPTOR_PDB\" ]; then\n    echo \"ERROR: receptor PDB not found: $RECEPTOR_PDB\" >&2\n    exit 1\nfi\nmkdir -p \"$(dirname \"$OUTPUT_PREFIX\")\"\n\nCMD=(mk_prepare_receptor.py -i \"$RECEPTOR_PDB\" -o \"$OUTPUT_PREFIX\" -p -v)\nif [ \"$ALLOW_BAD_RES\" = \"true\" ]; then\n    # flag name varies by meeko version: -x/--delete_bad_res (>=0.8) or -a/--allow_bad_res (0.5-0.7);\\n    # match the flag token exactly so --delete_bad_res_from_box_radius does not fool the check\n    MKHELP=\"$(mk_prepare_receptor.py --help 2>&1 || true)\"\n    if echo \"$MKHELP\" | grep -qE -- '--delete_bad_res([[:space:]]|$)'; then CMD+=(-x);\n    elif echo \"$MKHELP\" | grep -qE -- '--allow_bad_res([[:space:]]|$)'; then CMD+=(-a);\n    else echo \"WARNING: this meeko has no bad-residue flag; template failures will abort\" >&2; fi\nfi\nif [ -n \"$BOX_ENVELOPING\" ]; then\n    if [ ! -f \"$BOX_ENVELOPING\" ]; then\n        echo \"ERROR: box_enveloping ligand file not found: $BOX_ENVELOPING\" >&2\n        exit 1\n    fi\n    CMD+=(--box_enveloping \"$BOX_ENVELOPING\" --padding \"$PADDING\")\nelif [ -n \"$CENTER\" ] && [ -n \"$BOX_SIZE\" ]; then\n    # explicit box (needed e.g. for flexible residues without a reference ligand)\n    CSTR=$(echo \"$CENTER\" | tr -d '[]()' | tr ',' ' ')\n    SSTR=$(echo \"$BOX_SIZE\" | tr -d '[]()' | tr ',' ' ')\n    read -r CX CY CZ <<< \"$CSTR\"; read -r SX SY SZ <<< \"$SSTR\"\n    CMD+=(--box_center \"$CX\" \"$CY\" \"$CZ\" --box_size \"$SX\" \"$SY\" \"$SZ\")\nfi\nif [ -n \"$FLEX_RESIDUES\" ]; then\n    if [ -z \"$BOX_ENVELOPING\" ] && [ -z \"${CENTER:-}\" ]; then\n        echo \"ERROR: FLEX_RESIDUES needs a box - set BOX_ENVELOPING or CENTER+SIZE\" >&2\n        exit 1\n    fi\n    # normalize \"A:315,A:286\" / \"A:315 A:286\" -> meeko format \"A:315,286\"\n    FLEX_STR=\"\"; LASTCH=\"\"; CUR=\"\"\n    for t in $(echo \"$FLEX_RESIDUES\" | tr ',' ' '); do\n        if [[ \"$t\" == *:* ]]; then\n            [ -n \"$CUR\" ] && FLEX_STR+=\"${LASTCH}:${CUR},\"\n            LASTCH=\"${t%%:*}\"; CUR=\"${t##*:}\"\n        else\n            CUR+=\",$t\"\n        fi\n    done\n    [ -n \"$CUR\" ] && FLEX_STR+=\"${LASTCH}:${CUR}\"\n    FLEX_STR=\"${FLEX_STR%,}\"\n    echo \"Flexible residues (meeko format): $FLEX_STR\"\n    CMD+=(-f \"$FLEX_STR\")\nfi\n\necho \"Running: ${CMD[*]}\"\n\"${CMD[@]}\" 2>&1   # merge stderr so meeko's actual error reaches the node stdout log\n\nif [ -n \"$FLEX_RESIDUES\" ]; then\n    RIGID=\"${OUTPUT_PREFIX}_rigid.pdbqt\"\n    FLEX=\"${OUTPUT_PREFIX}_flex.pdbqt\"\n    [ -f \"$FLEX\" ] || FLEX=\"\"\nelse\n    RIGID=\"${OUTPUT_PREFIX}.pdbqt\"\n    FLEX=\"\"\nfi\nif [ ! -f \"$RIGID\" ]; then\n    echo \"ERROR: receptor PDBQT was not produced\" >&2\n    exit 1\nfi\n\nBOXTXT=\"\"\nBOXPDB=\"\"\nNGL=\"\"\nif [ -f \"${OUTPUT_PREFIX}.box.txt\" ]; then\n    BOXTXT=\"$(realpath \"${OUTPUT_PREFIX}.box.txt\")\"\n    BOXPDB=\"$(realpath \"${OUTPUT_PREFIX}.box.pdb\")\"\n    NGL=\"{\\\"file_path\\\":\\\"$BOXPDB\\\",\\\"file_type\\\":\\\"pdb\\\",\\\"representation\\\":\\\"line\\\",\\\"name\\\":\\\"docking box\\\",\\\"options\\\":{\\\"colorScheme\\\":\\\"uniform\\\",\\\"colorValue\\\":\\\"yellow\\\"}}\"\n    echo \"Auto box: $(tr '\\n' ' ' < \"${OUTPUT_PREFIX}.box.txt\")\"\nfi\n\necho \"__BASH_OUTPUT__ receptor_pdbqt=$(realpath \"$RIGID\")\"\necho \"__BASH_OUTPUT__ flex_pdbqt=$FLEX\"\necho \"__BASH_OUTPUT__ box_file=$BOXTXT\"\necho \"__BASH_OUTPUT__ box_pdb=$BOXPDB\"\necho \"__BASH_OUTPUT__ ngl_structure=$NGL\"\n",
+        "function_name": "docking_prepare_receptor",
+        "BOX_SIZE": 18,
+        "CONDA_ENV": "docking-biostudio",
+        "OUTPUT_PREFIX": "${WORKSPACE}/data/variant-dataset/results/docking/short/dk-sv01/receptor",
+        "PADDING": 5
+      },
+      "ref": "custom:node_ee9234e6",
+      "title": "Docking: Prepare Receptor",
+      "kind": "script",
+      "label": "Docking: Prepare Receptor",
+      "origin": "custom:node_ee9234e6",
+      "language": "bash",
+      "in": [
+        {
+          "id": "CONDA_ENV",
+          "name": "CONDA_ENV",
+          "dtype": "any",
+          "description": "docking-biostudio \u2014 conda environment name",
+          "role": "data"
+        },
+        {
+          "id": "RECEPTOR_PDB",
+          "name": "RECEPTOR_PDB",
+          "dtype": "file",
+          "description": "data/receptors/1iep.pdb \u2014 receptor structure (PDB, ideally already protonated)",
+          "role": "data"
+        },
+        {
+          "id": "OUTPUT_PREFIX",
+          "name": "OUTPUT_PREFIX",
+          "dtype": "string",
+          "description": "out/docking/receptor \u2014 output prefix; writes <prefix>.pdbqt (+ .box.txt/.box.pdb when boxing)",
+          "role": "sink"
+        },
+        {
+          "id": "BOX_ENVELOPING",
+          "name": "BOX_ENVELOPING",
+          "dtype": "file",
+          "description": "data/1iep_ligand.sdf \u2014 optional reference ligand: auto-compute the search box around it",
+          "role": "data"
+        },
+        {
+          "id": "PADDING",
+          "name": "PADDING",
+          "dtype": "float",
+          "description": "5.0 \u2014 \u00c5 padding around the ligand when BOX_ENVELOPING is set",
+          "role": "param"
+        },
+        {
+          "id": "CENTER",
+          "name": "CENTER",
+          "dtype": "any",
+          "description": "[15.1, 54.0, 17.1] \u2014 explicit box centre (alternative to BOX_ENVELOPING)",
+          "role": "data"
+        },
+        {
+          "id": "BOX_SIZE",
+          "name": "BOX_SIZE",
+          "dtype": "int",
+          "description": "[22, 22, 22] \u2014 explicit box size in \u00c5 (alternative to BOX_ENVELOPING)",
+          "role": "param"
+        },
+        {
+          "id": "FLEX_RESIDUES",
+          "name": "FLEX_RESIDUES",
+          "dtype": "any",
+          "description": "A:315,A:286 \u2014 optional flexible sidechains; requires BOX_ENVELOPING or CENTER+SIZE; produces a flex PDBQT",
+          "role": "data"
+        },
+        {
+          "id": "ALLOW_BAD_RES",
+          "name": "ALLOW_BAD_RES",
+          "dtype": "any",
+          "description": "true \u2014 drop residues that fail meeko template matching (non-standard/modified res, e.g. CASH/NASH in 7AAD); auto-uses -x or -a per meeko version. false = fail loudly so you can inspect the PDB",
+          "role": "data"
+        }
+      ],
+      "out": [
+        {
+          "id": "receptor_pdbqt",
+          "name": "receptor_pdbqt",
+          "dtype": "any",
+          "description": "out/docking/receptor.pdbqt \u2014 rigid receptor, feed to Vina Docking"
+        },
+        {
+          "id": "flex_pdbqt",
+          "name": "flex_pdbqt",
+          "dtype": "any",
+          "description": "out/docking/receptor_flex.pdbqt \u2014 flexible residues (empty if FLEX_RESIDUES unset)"
+        },
+        {
+          "id": "box_file",
+          "name": "box_file",
+          "dtype": "file",
+          "description": "out/docking/receptor.box.txt \u2014 vina box config (empty if BOX_ENVELOPING unset)"
+        },
+        {
+          "id": "box_pdb",
+          "name": "box_pdb",
+          "dtype": "file",
+          "description": "out/docking/receptor.box.pdb \u2014 wireframe cube (empty if BOX_ENVELOPING unset)"
+        },
+        {
+          "id": "ngl_structure",
+          "name": "ngl_structure",
+          "dtype": "any",
+          "description": "{\"file_path\": \".../receptor.box.pdb\", \"representation\": \"line\"} \u2014 JSON spec for NGL Viewer 'structures' input"
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Prepared benzamide_4f ligand PDBQT",
+      "id": "in_lig",
+      "params": {
+        "value": "${WORKSPACE}/data/docking-dataset/inputs/ligands/pdbqt_series/benzamide_4f.pdbqt"
+      },
+      "ref": "sys:data:string",
+      "title": "benzamide_4f_pdbqt",
+      "kind": "tool",
+      "label": "benzamide_4f_pdbqt",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 138
+      }
+    },
+    {
+      "desc": "Mpro docking box center from dk-s03",
+      "id": "in_center",
+      "params": {
+        "value": "[ -11.751, 14.739, 65.402 ]"
+      },
+      "ref": "sys:data:string",
+      "title": "dock CENTER",
+      "kind": "tool",
+      "label": "dock CENTER",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 276
+      }
+    },
+    {
+      "desc": "Vina-dock benzamide_4f into the Mpro box",
+      "id": "dock",
+      "params": {
+        "code": "#!/bin/bash\nset -euo pipefail\n\n# Input variables (will become input handles)\nCONDA_ENV=\"${CONDA_ENV:-docking-biostudio}\"\nRECEPTOR_PDBQT=\"\"\nLIGAND_PDBQT=\"\"\nBOX_CONFIG=\"\"\nCENTER=\"\"\nBOX_SIZE=\"\"\nSCORING_FUNCTION=\"vina\"\nEXHAUSTIVENESS=8\nN_POSES=9\nENERGY_RANGE=3.0\nSEED=0\nCPU=0\nOUT_PDBQT=\"out/docking/docked.pdbqt\"\n\n# Activate conda environment\nif command -v conda &>/dev/null; then\n    set +u\n    eval \"$(conda shell.bash hook)\"\n    conda activate \"$CONDA_ENV\"\n    set -u\n    echo \"Activated conda env: $CONDA_ENV\"\nelse\n    echo \"Conda not found - running in current environment\"\nfi\n\nfor f in \"$RECEPTOR_PDBQT\" \"$LIGAND_PDBQT\"; do\n    if [ ! -f \"$f\" ]; then\n        echo \"ERROR: file not found: $f\" >&2\n        exit 1\n    fi\ndone\n\n# Resolve box: config file takes precedence, else explicit center/size lists\nCX=\"\"; CY=\"\"; CZ=\"\"; SX=\"\"; SY=\"\"; SZ=\"\"\nif [ -n \"$BOX_CONFIG\" ] && [ -f \"$BOX_CONFIG\" ]; then\n    CX=$(awk -F= '/center_x/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    CY=$(awk -F= '/center_y/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    CZ=$(awk -F= '/center_z/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    SX=$(awk -F= '/size_x/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    SY=$(awk -F= '/size_y/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    SZ=$(awk -F= '/size_z/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\nelif [ -n \"$CENTER\" ] && [ -n \"$BOX_SIZE\" ]; then\n    CSTR=$(echo \"$CENTER\" | tr -d '[]() ')\n    SSTR=$(echo \"$BOX_SIZE\" | tr -d '[]() ')\n    CX=$(echo \"$CSTR\" | cut -d, -f1); CY=$(echo \"$CSTR\" | cut -d, -f2); CZ=$(echo \"$CSTR\" | cut -d, -f3)\n    SX=$(echo \"$SSTR\" | cut -d, -f1); SY=$(echo \"$SSTR\" | cut -d, -f2); SZ=$(echo \"$SSTR\" | cut -d, -f3)\nfi\nif [ -z \"${CX:-}\" ] || [ -z \"${SX:-}\" ]; then\n    echo \"ERROR: no search box - provide BOX_CONFIG (box file) or CENTER + SIZE\" >&2\n    exit 1\nfi\necho \"Box: center=($CX,$CY,$CZ) size=($SX,$SY,$SZ)\"\n\nmkdir -p \"$(dirname \"$OUT_PDBQT\")\"\nLOG=\"${OUT_PDBQT%.pdbqt}.log\"\n\nVINAARGS=(--receptor \"$RECEPTOR_PDBQT\" --ligand \"$LIGAND_PDBQT\"\n          --center_x \"$CX\" --center_y \"$CY\" --center_z \"$CZ\"\n          --size_x \"$SX\" --size_y \"$SY\" --size_z \"$SZ\"\n          --scoring \"$SCORING_FUNCTION\" --exhaustiveness \"$EXHAUSTIVENESS\"\n          --num_modes \"$N_POSES\" --energy_range \"$ENERGY_RANGE\" --out \"$OUT_PDBQT\")\nif [ \"$CPU\" -gt 0 ] 2>/dev/null; then VINAARGS+=(--cpu \"$CPU\"); fi\nif [ \"$SEED\" -ne 0 ] 2>/dev/null; then VINAARGS+=(--seed \"$SEED\"); fi\n\necho \"Running: vina ${VINAARGS[*]}\"\nvina \"${VINAARGS[@]}\" | tee \"$LOG\"\n\nif [ ! -s \"$OUT_PDBQT\" ]; then\n    echo \"ERROR: Vina produced no poses\" >&2\n    exit 1\nfi\n\n# Parse the affinity table -> compact JSON\nRESULTS=\"[\"; BEST=\"\"; COUNT=0\nwhile read -r p a lb ub; do\n    [ -n \"${p:-}\" ] || continue\n    if [ \"$COUNT\" -gt 0 ]; then RESULTS+=\",\"; fi\n    RESULTS+=\"{\\\"pose\\\":$p,\\\"affinity\\\":$a,\\\"rmsd_lb\\\":$lb,\\\"rmsd_ub\\\":$ub}\"\n    if [ -z \"$BEST\" ]; then BEST=\"$a\"; fi\n    COUNT=$((COUNT + 1))\ndone < <(awk '/^[[:space:]]*[0-9]+[[:space:]]+-?[0-9]+(\\.[0-9]+)?[[:space:]]+[0-9]+(\\.[0-9]+)?[[:space:]]+[0-9]+(\\.[0-9]+)?[[:space:]]*$/{print $1,$2,$3,$4}' \"$LOG\")\nRESULTS+=\"]\"\n\necho \"\"\necho \"Best affinity: $BEST kcal/mol  ($COUNT poses)\"\necho \"__BASH_OUTPUT__ out_pdbqt=$(realpath \"$OUT_PDBQT\")\"\necho \"__BASH_OUTPUT__ results=$RESULTS\"\necho \"__BASH_OUTPUT__ best_affinity=$BEST\"\necho \"__BASH_OUTPUT__ num_poses=$COUNT\"\necho \"__BASH_OUTPUT__ log_file=$(realpath \"$LOG\")\"\n",
+        "function_name": "vina_dock_ligand",
+        "BOX_SIZE": 18,
+        "CONDA_ENV": "docking-biostudio",
+        "EXHAUSTIVENESS": 8,
+        "N_POSES": 5,
+        "OUT_PDBQT": "${WORKSPACE}/data/variant-dataset/results/docking/short/dk-sv01/docked.pdbqt"
+      },
+      "ref": "custom:node_9de4eb2e",
+      "title": "Vina: Dock Ligand",
+      "kind": "script",
+      "label": "Vina: Dock Ligand",
+      "origin": "custom:node_9de4eb2e",
+      "language": "bash",
+      "in": [
+        {
+          "id": "CONDA_ENV",
+          "name": "CONDA_ENV",
+          "dtype": "any",
+          "description": "docking-biostudio \u2014 conda environment name",
+          "role": "data"
+        },
+        {
+          "id": "RECEPTOR_PDBQT",
+          "name": "RECEPTOR_PDBQT",
+          "dtype": "file",
+          "description": "out/docking/receptor.pdbqt \u2014 prepared rigid receptor",
+          "role": "data"
+        },
+        {
+          "id": "LIGAND_PDBQT",
+          "name": "LIGAND_PDBQT",
+          "dtype": "file",
+          "description": "out/docking/ligand.pdbqt \u2014 prepared ligand",
+          "role": "data"
+        },
+        {
+          "id": "BOX_CONFIG",
+          "name": "BOX_CONFIG",
+          "dtype": "dict",
+          "description": "out/docking/box.txt \u2014 box config (center_x/size_x lines); overrides CENTER/SIZE",
+          "role": "data"
+        },
+        {
+          "id": "CENTER",
+          "name": "CENTER",
+          "dtype": "any",
+          "description": "[15.1, 54.0, 17.1] \u2014 box centre (used only when BOX_CONFIG is empty)",
+          "role": "data"
+        },
+        {
+          "id": "BOX_SIZE",
+          "name": "BOX_SIZE",
+          "dtype": "int",
+          "description": "[22, 22, 22] \u2014 box size in \u00c5 (used only when BOX_CONFIG is empty)",
+          "role": "param"
+        },
+        {
+          "id": "SCORING_FUNCTION",
+          "name": "SCORING_FUNCTION",
+          "dtype": "any",
+          "description": "vina \u2014 vina | vinardo (vinardo often ranks better)",
+          "role": "data"
+        },
+        {
+          "id": "EXHAUSTIVENESS",
+          "name": "EXHAUSTIVENESS",
+          "dtype": "int",
+          "description": "8 \u2014 search thoroughness; 8 fast / 32+ publication-grade",
+          "role": "param"
+        },
+        {
+          "id": "N_POSES",
+          "name": "N_POSES",
+          "dtype": "int",
+          "description": "9 \u2014 maximum poses to report",
+          "role": "param"
+        },
+        {
+          "id": "ENERGY_RANGE",
+          "name": "ENERGY_RANGE",
+          "dtype": "float",
+          "description": "3.0 \u2014 max energy spread (kcal/mol) between best and worst reported pose",
+          "role": "param"
+        },
+        {
+          "id": "SEED",
+          "name": "SEED",
+          "dtype": "int",
+          "description": "0 \u2014 random seed (0 = auto/random; set a number for reproducible runs)",
+          "role": "param"
+        },
+        {
+          "id": "CPU",
+          "name": "CPU",
+          "dtype": "int",
+          "description": "0 \u2014 CPU cores (0 = use all available)",
+          "role": "param"
+        },
+        {
+          "id": "OUT_PDBQT",
+          "name": "OUT_PDBQT",
+          "dtype": "any",
+          "description": "out/docking/docked.pdbqt \u2014 docked poses output file",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "out_pdbqt",
+          "name": "out_pdbqt",
+          "dtype": "any",
+          "description": "out/docking/docked.pdbqt \u2014 docked poses (feed to Parse Vina Results / Poses to SDF)"
+        },
+        {
+          "id": "results",
+          "name": "results",
+          "dtype": "any",
+          "description": "[{\"pose\": 1, \"affinity\": -13.27, \"rmsd_lb\": 0.0, \"rmsd_ub\": 0.0}] \u2014 JSON pose table"
+        },
+        {
+          "id": "best_affinity",
+          "name": "best_affinity",
+          "dtype": "any",
+          "description": "-13.27 \u2014 best affinity in kcal/mol (more negative = stronger predicted binding)"
+        },
+        {
+          "id": "num_poses",
+          "name": "num_poses",
+          "dtype": "int",
+          "description": "9 \u2014 poses reported"
+        },
+        {
+          "id": "log_file",
+          "name": "log_file",
+          "dtype": "file",
+          "description": "out/docking/docked.log \u2014 full Vina log"
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "in_rec.value",
+      "to": "preprec.RECEPTOR_PDB"
+    },
+    {
+      "from": "preprec.receptor_pdbqt",
+      "to": "dock.RECEPTOR_PDBQT"
+    },
+    {
+      "from": "in_lig.value",
+      "to": "dock.LIGAND_PDBQT"
+    },
+    {
+      "from": "in_center.value",
+      "to": "dock.CENTER"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

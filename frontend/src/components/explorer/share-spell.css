@@ -1,0 +1,147 @@
+/* Copyright 2026 Sorcery Labs, Inc.
+ * SPDX-License-Identifier: Apache-2.0 */
+
+/* Manuscript prose for the share-as-spell dialog — mirrors the
+ * notebook's .nbk-prose element styling so the spell body reads the
+ * same here as it does on Labs. */
+
+.spell-prose {
+  outline: none;
+  min-height: 160px;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--foreground);
+  caret-color: var(--primary);
+}
+
+.spell-prose ::selection {
+  background: color-mix(in srgb, var(--primary) 30%, transparent);
+}
+
+.spell-prose h1 {
+  font-size: 1.6em;
+  font-weight: 700;
+  margin: 0.4em 0 0.5em;
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--border);
+}
+
+.spell-prose h2 {
+  font-size: 1.3em;
+  font-weight: 600;
+  margin: 1.1em 0 0.35em;
+}
+
+.spell-prose h3 {
+  font-size: 1.1em;
+  font-weight: 600;
+  margin: 0.8em 0 0.3em;
+}
+
+.spell-prose p {
+  margin: 0.4em 0;
+}
+
+.spell-prose ul,
+.spell-prose ol {
+  padding-left: 1.5em;
+  margin: 0.4em 0;
+}
+
+.spell-prose ul {
+  list-style: disc;
+}
+
+.spell-prose ol {
+  list-style: decimal;
+}
+
+.spell-prose li {
+  margin: 0.15em 0;
+}
+
+.spell-prose strong {
+  font-weight: 600;
+}
+
+.spell-prose a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.spell-prose code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85em;
+  background: var(--muted);
+  border-radius: 4px;
+  padding: 0.1em 0.35em;
+}
+
+.spell-prose pre {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85em;
+  background: var(--muted);
+  border-radius: 8px;
+  padding: 0.7em 0.9em;
+  margin: 0.6em 0;
+  overflow-x: auto;
+}
+
+.spell-prose pre code {
+  background: none;
+  padding: 0;
+}
+
+.spell-prose table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.6em 0;
+  font-size: 0.92em;
+}
+
+.spell-prose th,
+.spell-prose td {
+  border: 1px solid var(--border);
+  padding: 0.3em 0.6em;
+  text-align: left;
+  vertical-align: top;
+}
+
+.spell-prose th {
+  font-weight: 600;
+  background: var(--muted);
+}
+
+/* tiptap marks the cell that owns the cursor */
+.spell-prose .selectedCell {
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+}
+
+.spell-prose ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 0.2em;
+}
+
+.spell-prose ul[data-type="taskList"] li {
+  display: flex;
+  gap: 0.5em;
+  align-items: flex-start;
+}
+
+.spell-prose ul[data-type="taskList"] li > label {
+  margin-top: 0.2em;
+}
+
+.spell-prose blockquote {
+  border-left: 3px solid var(--border);
+  padding-left: 0.9em;
+  margin: 0.6em 0;
+  color: var(--muted-foreground);
+}
+
+.spell-prose hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 1em 0;
+}

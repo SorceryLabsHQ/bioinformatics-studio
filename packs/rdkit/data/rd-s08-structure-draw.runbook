@@ -1,0 +1,137 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a243eeaece0967d9",
+  "name": "rd-s08-structure-draw",
+  "meta": {
+    "created": "2026-12-05T02:00:45.518Z",
+    "modified": "2026-12-05T02:00:45.518Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Diclofenac SMILES for structure rendering",
+      "id": "in_smiles",
+      "ref": "sys:data:string",
+      "title": "diclofenac_smiles",
+      "kind": "tool",
+      "label": "diclofenac_smiles",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "O=C(O)Cc1ccccc1Nc1c(Cl)cccc1Cl"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Render diclofenac to PNG with the carboxylic acid highlighted",
+      "id": "draw",
+      "ref": "custom:node_fcadb939",
+      "title": "Draw Molecule",
+      "kind": "script",
+      "label": "Draw Molecule",
+      "origin": "custom:node_fcadb939",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule to draw",
+          "role": "param"
+        },
+        {
+          "id": "output_path",
+          "name": "output_path",
+          "dtype": "file",
+          "description": "PNG destination path",
+          "role": "sink"
+        },
+        {
+          "id": "width",
+          "name": "width",
+          "dtype": "int",
+          "description": "Image width in pixels",
+          "role": "param"
+        },
+        {
+          "id": "height",
+          "name": "height",
+          "dtype": "int",
+          "description": "Image height in pixels",
+          "role": "param"
+        },
+        {
+          "id": "highlight_smarts",
+          "name": "highlight_smarts",
+          "dtype": "string",
+          "description": "Optional SMARTS pattern whose match is highlighted",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "image_path",
+          "name": "image_path",
+          "dtype": "file",
+          "description": "Path of the PNG that was written"
+        },
+        {
+          "id": "svg_text",
+          "name": "svg_text",
+          "dtype": "string",
+          "description": "SVG markup of the drawing"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def draw_molecule(smiles=\"\", output_path=\"molecule.png\", width=400, height=300, highlight_smarts=\"\"):\n    from rdkit import Chem\n    from rdkit.Chem import Draw\n    from rdkit.Chem.Draw import rdMolDraw2D\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    rdMolDraw2D.PrepareMolForDrawing(mol)\n\n    highlight = None\n    if highlight_smarts:\n        patt = Chem.MolFromSmarts(highlight_smarts)\n        if patt is not None:\n            m = mol.GetSubstructMatch(patt)\n            if m:\n                highlight = list(m)\n\n    img = Draw.MolToImage(mol, size=(int(width), int(height)), highlightAtoms=highlight)\n    img.save(output_path)\n\n    drawer = rdMolDraw2D.MolDraw2DSVG(int(width), int(height))\n    drawer.DrawMolecule(mol, highlightAtoms=highlight or [])\n    drawer.FinishDrawing()\n    svg_text = drawer.GetDrawingText()\n\n    result = {\"image_path\": output_path, \"svg_text\": svg_text}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "draw_molecule",
+        "output_path": "${WORKSPACE}/data/rdkit-dataset/results/short/rd-s08/diclofenac.png",
+        "highlight_smarts": "C(=O)O",
+        "width": 500,
+        "height": 400
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "in_smiles.value",
+      "to": "draw.smiles"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

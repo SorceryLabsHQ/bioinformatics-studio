@@ -1,0 +1,239 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a248b0a9da7312c1",
+  "name": "db-s11-pdb-search-entry",
+  "meta": {
+    "created": "2026-12-06T00:11:07.098Z",
+    "modified": "2026-12-06T00:11:07.098Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "id": "query_in",
+      "ref": "sys:data:string",
+      "title": "structure_query",
+      "desc": "RCSB PDB structure search query",
+      "params": {
+        "value": "BRCA1 BRCT domain"
+      },
+      "kind": "tool",
+      "label": "structure_query",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "pick_pdb",
+      "kind": "script",
+      "ref": "sys:script:python",
+      "label": "Pick PDB ID",
+      "params": {
+        "code": "def pick_pdb_id(result=None, success=None):\n    import json\n    pid = None\n    r = result\n    if isinstance(r, dict):\n        for k in (\"pdb_id\", \"entry_id\", \"id\", \"results\", \"identifiers\"):\n            if k in r:\n                v = r[k]\n                if isinstance(v, str):\n                    pid = v\n                elif isinstance(v, list) and v:\n                    first = v[0]\n                    pid = first.get(\"pdb_id\") or first.get(\"entry_id\") or first.get(\"id\") if isinstance(first, dict) else first\n                break\n    elif isinstance(r, list) and r:\n        first = r[0]\n        pid = first.get(\"pdb_id\") or first.get(\"entry_id\") or first.get(\"id\") if isinstance(first, dict) else first\n    if not pid:\n        raise ValueError(f\"no PDB id found in search result: {json.dumps(result, default=str)[:200]}\")\n    out = {\"pdb_id\": pid, \"success\": bool(success)}\n    print(json.dumps(out, indent=2))\n    return out",
+        "function_name": "pick_pdb_id"
+      },
+      "tags": [],
+      "tunables": [],
+      "env": {},
+      "in": [
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "",
+          "role": "data"
+        },
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "any",
+          "description": "",
+          "role": "data"
+        }
+      ],
+      "out": [
+        {
+          "id": "pdb_id",
+          "name": "pdb_id",
+          "dtype": "string",
+          "description": ""
+        },
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "out",
+          "name": "out",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "description": "Adapter: extract the first PDB entry id from the search result payload",
+      "title": "Pick PDB ID",
+      "language": "python",
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 0
+      }
+    },
+    {
+      "id": "get_entry",
+      "ref": "custom:node_5b8317de",
+      "title": "PDB \u2014 Get Entry",
+      "desc": "Fetch the full PDB entry details for the resolved id",
+      "kind": "script",
+      "label": "PDB \u2014 Get Entry",
+      "origin": "custom:node_5b8317de",
+      "language": "python",
+      "in": [
+        {
+          "id": "pdb_id",
+          "name": "pdb_id",
+          "dtype": "string",
+          "description": "pdb_id parameter",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "bool",
+          "description": "Whether the query succeeded"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "Raw result payload from PDB.get_entry"
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "string",
+          "description": "Error message if the query failed"
+        }
+      ],
+      "params": {
+        "code": "def pdb_get_entry(pdb_id=''):\n    import json as _json\n    from app.routes.ai_chat_agent.bio_fetchers import execute_database_operation\n\n    kwargs = {}\n    kwargs[\"pdb_id\"] = pdb_id\n\n    res = execute_database_operation(\"pdb\", \"get_entry\", **kwargs)\n    result = {\n        \"success\": bool(res.get(\"success\")) if isinstance(res, dict) else False,\n        \"result\": res.get(\"result\", res) if isinstance(res, dict) else res,\n        \"error\": res.get(\"error\", \"\") if isinstance(res, dict) else \"unexpected result\",\n    }\n    print(_json.dumps(result, indent=2, default=str))\n    return result\n\n_kw = {k: globals()[k] for k in ('pdb_id',) if k in globals()}\n_res = pdb_get_entry(**_kw)\nglobals().update(_res if isinstance(_res, dict) else {'result': _res})\n",
+        "function_name": "pdb_get_entry"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 900,
+        "y": 0
+      }
+    },
+    {
+      "id": "search_pdb",
+      "kind": "script",
+      "ref": "sys:script:python",
+      "label": "PDB: Full-Text Search (direct)",
+      "params": {
+        "code": "def pdb_search(query=\"\", limit=5):\n    import json\n    import requests\n\n    body = {\n        \"query\": {\"type\": \"terminal\", \"service\": \"full_text\", \"parameters\": {\"value\": query}},\n        \"return_type\": \"entry\",\n        \"request_options\": {\"paginate\": {\"start\": 0, \"rows\": int(limit)}},\n    }\n    try:\n        r = requests.post(\n            \"https://search.rcsb.org/rcsbsearch/v2/query\",\n            json=body,\n            timeout=60,\n        )\n        if r.status_code != 200:\n            out = {\"success\": False, \"hits\": [], \"error\": r.text[:300]}\n            print(json.dumps(out, indent=2))\n            return out\n        data = r.json()\n    except Exception as e:\n        out = {\"success\": False, \"hits\": [], \"error\": str(e)[:300]}\n        print(json.dumps(out, indent=2))\n        return out\n    hits = [\n        {\"pdb_id\": x.get(\"identifier\"), \"score\": x.get(\"score\")}\n        for x in (data.get(\"result_set\") or [])\n    ]\n    out = {\"success\": True, \"total_count\": data.get(\"total_count\"), \"hits\": hits, \"error\": \"\"}\n    print(json.dumps({\"total_count\": out[\"total_count\"], \"hits\": hits}, indent=2))\n    return out",
+        "function_name": "pdb_search"
+      },
+      "tags": [],
+      "tunables": [],
+      "env": {},
+      "in": [
+        {
+          "id": "query",
+          "name": "query",
+          "dtype": "string",
+          "description": "",
+          "role": "param"
+        },
+        {
+          "id": "limit",
+          "name": "limit",
+          "dtype": "int",
+          "description": "",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "hits",
+          "name": "hits",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "out",
+          "name": "out",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "description": "Adapter: query the RCSB search API v2 with a minimal full_text terminal query \u2014 the pack node's struct.title group query fails the API's JSON schema validation",
+      "title": "PDB: Full-Text Search (direct)",
+      "language": "python",
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 254
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "pick_pdb.pdb_id",
+      "to": "get_entry.pdb_id"
+    },
+    {
+      "from": "query_in.value",
+      "to": "search_pdb.query"
+    },
+    {
+      "from": "search_pdb.hits",
+      "to": "pick_pdb.result"
+    },
+    {
+      "from": "search_pdb.success",
+      "to": "pick_pdb.success"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

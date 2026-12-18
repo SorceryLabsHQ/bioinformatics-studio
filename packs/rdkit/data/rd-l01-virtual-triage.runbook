@@ -1,0 +1,562 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a243f0a8e0ec43e4",
+  "name": "rd-l01-virtual-triage",
+  "meta": {
+    "created": "2026-12-05T02:02:55.072Z",
+    "modified": "2026-12-05T02:02:55.072Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Path to the 24-compound SMILES library",
+      "id": "lib_path",
+      "ref": "sys:data:string",
+      "title": "library_smi_path",
+      "kind": "tool",
+      "label": "library_smi_path",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "${WORKSPACE}/data/rdkit-dataset/inputs/library.smi"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Read the 24-compound SMILES library",
+      "id": "read_lib",
+      "ref": "custom:node_0fbab288",
+      "title": "Read Library",
+      "kind": "script",
+      "label": "Read Library",
+      "origin": "custom:node_0fbab288",
+      "language": "python",
+      "in": [
+        {
+          "id": "file_path",
+          "name": "file_path",
+          "dtype": "file",
+          "description": "Path to an .sdf/.sd, .smi, .csv or .tsv molecule file",
+          "role": "data"
+        },
+        {
+          "id": "smiles_column",
+          "name": "smiles_column",
+          "dtype": "string",
+          "description": "Header name of the SMILES column (CSV/TSV inputs)",
+          "role": "param"
+        },
+        {
+          "id": "name_column",
+          "name": "name_column",
+          "dtype": "string",
+          "description": "Header name of the name column (optional)",
+          "role": "param"
+        },
+        {
+          "id": "delimiter",
+          "name": "delimiter",
+          "dtype": "string",
+          "description": "Column delimiter override (e.g. ',' or tab); auto-detected from extension when empty",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "records",
+          "name": "records",
+          "dtype": "list",
+          "description": "List of record dicts: smiles + all properties from the file"
+        },
+        {
+          "id": "smiles_list",
+          "name": "smiles_list",
+          "dtype": "list",
+          "description": "Canonical SMILES for every record"
+        },
+        {
+          "id": "num_records",
+          "name": "num_records",
+          "dtype": "int",
+          "description": "Number of molecules read"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def read_molecule_file(file_path=\"\", smiles_column=\"smiles\", name_column=\"\", delimiter=\"\"):\n    import os\n    import csv\n    from rdkit import Chem\n\n    ext = os.path.splitext(file_path)[1].lower()\n    records = []\n\n    if ext in (\".sdf\", \".sd\"):\n        for mol in Chem.SDMolSupplier(file_path):\n            if mol is None:\n                continue\n            rec = mol.GetPropsAsDict()\n            rec[\"smiles\"] = Chem.MolToSmiles(mol)\n            rec[\"molblock\"] = Chem.MolToMolBlock(mol)\n            records.append(rec)\n    else:\n        with open(file_path, newline=\"\") as f:\n            lines = [ln for ln in f.read().splitlines() if ln.strip()]\n        if lines:\n            delim = delimiter\n            if not delim:\n                delim = \"\\t\" if ext == \".tsv\" else (\",\" if ext == \".csv\" else \" \")\n            if delim == \"\\\\t\":\n                delim = \"\\t\"\n            rows = list(csv.reader(lines, delimiter=delim))\n            header = None\n            if rows and smiles_column in [c.strip() for c in rows[0]]:\n                header = [c.strip() for c in rows[0]]\n                rows = rows[1:]\n            for row in rows:\n                if not row:\n                    continue\n                rec = {}\n                if header:\n                    rec = {header[i]: row[i] for i in range(min(len(header), len(row)))}\n                    smi = rec.get(smiles_column, row[0])\n                else:\n                    smi = row[0].strip()\n                    if len(row) > 1:\n                        rec[\"name\"] = row[1].strip()\n                mol = Chem.MolFromSmiles(smi)\n                if mol is None:\n                    continue\n                rec[\"smiles\"] = Chem.MolToSmiles(mol)\n                records.append(rec)\n\n    result = {\n        \"records\": records,\n        \"smiles_list\": [r[\"smiles\"] for r in records],\n        \"num_records\": len(records),\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "read_molecule_file"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Find aspirin analogs in the library",
+      "id": "simsearch",
+      "ref": "custom:node_adae916c",
+      "title": "Similarity Search",
+      "kind": "script",
+      "label": "Similarity Search",
+      "origin": "custom:node_adae916c",
+      "language": "python",
+      "in": [
+        {
+          "id": "query_smiles",
+          "name": "query_smiles",
+          "dtype": "string",
+          "description": "Query molecule SMILES",
+          "role": "param"
+        },
+        {
+          "id": "smiles_list",
+          "name": "smiles_list",
+          "dtype": "list",
+          "description": "Library of SMILES to search",
+          "role": "data"
+        },
+        {
+          "id": "threshold",
+          "name": "threshold",
+          "dtype": "float",
+          "description": "Minimum Tanimoto score to keep a hit (0-1)",
+          "role": "param"
+        },
+        {
+          "id": "fp_type",
+          "name": "fp_type",
+          "dtype": "string",
+          "description": "Fingerprint type: morgan | ecfp | rdkit | atompair | torsion | maccs",
+          "role": "param"
+        },
+        {
+          "id": "radius",
+          "name": "radius",
+          "dtype": "int",
+          "description": "Morgan radius (ECFP4=2, ECFP6=3)",
+          "role": "param"
+        },
+        {
+          "id": "n_bits",
+          "name": "n_bits",
+          "dtype": "int",
+          "description": "Fingerprint length in bits",
+          "role": "param"
+        },
+        {
+          "id": "top_k",
+          "name": "top_k",
+          "dtype": "int",
+          "description": "Keep only the top K hits (0 = all)",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "hits",
+          "name": "hits",
+          "dtype": "list",
+          "description": "Ranked list of {smiles, score} dicts"
+        },
+        {
+          "id": "num_hits",
+          "name": "num_hits",
+          "dtype": "int",
+          "description": "Number of hits kept"
+        },
+        {
+          "id": "top_hit",
+          "name": "top_hit",
+          "dtype": "string",
+          "description": "SMILES of the best hit"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def similarity_search(query_smiles=\"\", smiles_list=[], threshold=0.0, fp_type=\"morgan\", radius=2, n_bits=2048, top_k=0):\n    from rdkit import Chem, DataStructs\n    from rdkit.Chem import rdFingerprintGenerator, MACCSkeys\n\n    def _fp(mol, t, radius, n_bits):\n        if t in (\"morgan\", \"ecfp\"):\n            return rdFingerprintGenerator.GetMorganGenerator(radius=radius, fpSize=n_bits).GetFingerprint(mol)\n        if t == \"rdkit\":\n            return rdFingerprintGenerator.GetRDKitFPGenerator(fpSize=n_bits).GetFingerprint(mol)\n        if t == \"atompair\":\n            return rdFingerprintGenerator.GetAtomPairGenerator(fpSize=n_bits).GetFingerprint(mol)\n        if t in (\"torsion\", \"toptorsion\"):\n            return rdFingerprintGenerator.GetTopologicalTorsionGenerator(fpSize=n_bits).GetFingerprint(mol)\n        if t == \"maccs\":\n            return MACCSkeys.GenMACCSKeys(mol)\n        raise ValueError(f\"Unknown fingerprint type: {t}\")\n\n    qmol = Chem.MolFromSmiles(query_smiles)\n    if qmol is None:\n        raise ValueError(f\"Invalid query SMILES: {query_smiles}\")\n    t = fp_type.lower()\n    qfp = _fp(qmol, t, int(radius), int(n_bits))\n\n    kept, lib_fps = [], []\n    for smi in smiles_list or []:\n        m = Chem.MolFromSmiles(smi)\n        if m is not None:\n            kept.append(smi)\n            lib_fps.append(_fp(m, t, int(radius), int(n_bits)))\n\n    sims = DataStructs.BulkTanimotoSimilarity(qfp, lib_fps)\n    hits = sorted(\n        ({\"smiles\": s, \"score\": sc} for s, sc in zip(kept, sims) if sc >= float(threshold)),\n        key=lambda h: -h[\"score\"],\n    )\n    if int(top_k) > 0:\n        hits = hits[: int(top_k)]\n\n    result = {\n        \"hits\": hits,\n        \"num_hits\": len(hits),\n        \"top_hit\": hits[0][\"smiles\"] if hits else \"\",\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "similarity_search",
+        "threshold": 0.4
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Drug-likeness profile of the top analog hit",
+      "id": "dl",
+      "ref": "custom:node_4636bf69",
+      "title": "Drug Likeness Score",
+      "kind": "script",
+      "label": "Drug Likeness Score",
+      "origin": "custom:node_4636bf69",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "drug_likeness",
+          "name": "drug_likeness",
+          "dtype": "dict",
+          "description": "QED score + its component properties + Lipinski RO5 and Veber violation counts with pass flags",
+          "fields": [
+            "QED",
+            "MW",
+            "ALOGP",
+            "HBA",
+            "HBD",
+            "PSA",
+            "ROTB",
+            "AROM",
+            "ALERTS",
+            "LipinskiViolations",
+            "LipinskiPass",
+            "VeberViolations",
+            "VeberPass"
+          ]
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def drug_likeness(smiles=\"\"):\n    from rdkit import Chem\n    from rdkit.Chem import QED, rdMolDescriptors\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    props = QED.properties(mol)  # MW, ALOGP, HBA, HBD, PSA, ROTB, AROM, ALERTS\n    lipinski_violations = (\n        int(props.MW > 500)\n        + int(props.ALOGP > 5)\n        + int(props.HBD > 5)\n        + int(props.HBA > 10)\n    )\n    tpsa = rdMolDescriptors.CalcTPSA(mol)\n    veber_violations = int(tpsa > 140) + int(props.ROTB > 10)\n\n    drug_likeness = {\n        \"QED\": QED.qed(mol),\n        \"MW\": props.MW,\n        \"ALOGP\": props.ALOGP,\n        \"HBA\": props.HBA,\n        \"HBD\": props.HBD,\n        \"PSA\": props.PSA,\n        \"ROTB\": props.ROTB,\n        \"AROM\": props.AROM,\n        \"ALERTS\": props.ALERTS,\n        \"LipinskiViolations\": lipinski_violations,\n        \"LipinskiPass\": lipinski_violations == 0,\n        \"VeberViolations\": veber_violations,\n        \"VeberPass\": veber_violations == 0,\n    }\n    result = {\"drug_likeness\": drug_likeness}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "drug_likeness"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 900,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Descriptor battery of the top analog hit",
+      "id": "desc",
+      "ref": "custom:node_efee1fb2",
+      "title": "Calculate Descriptors",
+      "kind": "script",
+      "label": "Calculate Descriptors",
+      "origin": "custom:node_efee1fb2",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "descriptors",
+          "name": "descriptors",
+          "dtype": "dict",
+          "description": "Dict of 2D descriptors: MolWt, ExactMolWt, MolLogP, MolMR, TPSA, NumHDonors, NumHAcceptors, NumRotatableBonds, ring counts, FractionCSP3, formula and more",
+          "fields": [
+            "MolWt",
+            "ExactMolWt",
+            "Formula",
+            "MolLogP",
+            "MolMR",
+            "TPSA",
+            "NumHDonors",
+            "NumHAcceptors",
+            "NumRotatableBonds",
+            "RingCount",
+            "NumAromaticRings",
+            "NumAliphaticRings",
+            "NumHeterocycles",
+            "HeavyAtomCount",
+            "FractionCSP3",
+            "NumAtoms",
+            "NumBonds",
+            "NumHeteroatoms",
+            "FormalCharge",
+            "NumRadicalElectrons",
+            "NumValenceElectrons",
+            "NumAmideBonds",
+            "NumBridgeheadAtoms",
+            "NumSpiroAtoms"
+          ]
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def calculate_descriptors(smiles=\"\"):\n    from rdkit import Chem\n    from rdkit.Chem import Descriptors, Crippen, rdMolDescriptors\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    descriptors = {\n        \"MolWt\": Descriptors.MolWt(mol),\n        \"ExactMolWt\": Descriptors.ExactMolWt(mol),\n        \"MolLogP\": Crippen.MolLogP(mol),\n        \"MolMR\": Crippen.MolMR(mol),\n        \"TPSA\": rdMolDescriptors.CalcTPSA(mol),\n        \"NumHDonors\": rdMolDescriptors.CalcNumHBD(mol),\n        \"NumHAcceptors\": rdMolDescriptors.CalcNumHBA(mol),\n        \"NumRotatableBonds\": rdMolDescriptors.CalcNumRotatableBonds(mol),\n        \"NumAromaticRings\": rdMolDescriptors.CalcNumAromaticRings(mol),\n        \"NumAliphaticRings\": rdMolDescriptors.CalcNumAliphaticRings(mol),\n        \"RingCount\": rdMolDescriptors.CalcNumRings(mol),\n        \"FractionCSP3\": rdMolDescriptors.CalcFractionCSP3(mol),\n        \"HeavyAtomCount\": mol.GetNumHeavyAtoms(),\n        \"NumHeteroatoms\": rdMolDescriptors.CalcNumHeteroatoms(mol),\n        \"NumValenceElectrons\": Descriptors.NumValenceElectrons(mol),\n        \"NumRadicalElectrons\": Descriptors.NumRadicalElectrons(mol),\n        \"NumAmideBonds\": rdMolDescriptors.CalcNumAmideBonds(mol),\n        \"NumHeterocycles\": rdMolDescriptors.CalcNumHeterocycles(mol),\n        \"NumSpiroAtoms\": rdMolDescriptors.CalcNumSpiroAtoms(mol),\n        \"NumBridgeheadAtoms\": rdMolDescriptors.CalcNumBridgeheadAtoms(mol),\n        \"FormalCharge\": Chem.GetFormalCharge(mol),\n        \"Formula\": rdMolDescriptors.CalcMolFormula(mol),\n        \"NumAtoms\": mol.GetNumAtoms(),\n        \"NumBonds\": mol.GetNumBonds(),\n    }\n    result = {\"descriptors\": descriptors}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "calculate_descriptors"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 900,
+        "y": 164
+      }
+    },
+    {
+      "desc": "Render the full library grid for visual QC",
+      "id": "grid",
+      "ref": "custom:node_bd0d8fb9",
+      "title": "Draw Molecule Grid",
+      "kind": "script",
+      "label": "Draw Molecule Grid",
+      "origin": "custom:node_bd0d8fb9",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles_list",
+          "name": "smiles_list",
+          "dtype": "list",
+          "description": "SMILES to draw",
+          "role": "data"
+        },
+        {
+          "id": "output_path",
+          "name": "output_path",
+          "dtype": "file",
+          "description": "PNG destination path",
+          "role": "sink"
+        },
+        {
+          "id": "mols_per_row",
+          "name": "mols_per_row",
+          "dtype": "int",
+          "description": "Molecules per grid row",
+          "role": "param"
+        },
+        {
+          "id": "cell_width",
+          "name": "cell_width",
+          "dtype": "int",
+          "description": "Cell width in pixels",
+          "role": "param"
+        },
+        {
+          "id": "cell_height",
+          "name": "cell_height",
+          "dtype": "int",
+          "description": "Cell height in pixels",
+          "role": "param"
+        },
+        {
+          "id": "legends",
+          "name": "legends",
+          "dtype": "string",
+          "description": "Comma-separated captions, one per molecule",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "image_path",
+          "name": "image_path",
+          "dtype": "file",
+          "description": "Path of the grid PNG that was written"
+        },
+        {
+          "id": "num_drawn",
+          "name": "num_drawn",
+          "dtype": "int",
+          "description": "Number of molecules drawn"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def draw_molecule_grid(smiles_list=[], output_path=\"molecule_grid.png\", mols_per_row=4, cell_width=250, cell_height=200, legends=\"\"):\n    from rdkit import Chem\n    from rdkit.Chem import Draw\n\n    mols = []\n    for smi in smiles_list or []:\n        m = Chem.MolFromSmiles(smi)\n        if m is not None:\n            Draw.rdMolDraw2D.PrepareMolForDrawing(m)\n            mols.append(m)\n    if not mols:\n        raise ValueError(\"No valid molecules to draw\")\n\n    legends_list = [l.strip() for l in (legends or \"\").split(\",\") if l.strip()]\n    img = Draw.MolsToGridImage(\n        mols,\n        molsPerRow=int(mols_per_row),\n        subImgSize=(int(cell_width), int(cell_height)),\n        legends=legends_list[: len(mols)] or None,\n    )\n    img.save(output_path)\n\n    result = {\"image_path\": output_path, \"num_drawn\": len(mols)}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "draw_molecule_grid",
+        "output_path": "${WORKSPACE}/data/rdkit-dataset/results/long/rd-l01/library_grid.png"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 294
+      }
+    },
+    {
+      "desc": "Archive the library as SDF",
+      "id": "write_sdf",
+      "ref": "custom:node_8736ba60",
+      "title": "Write SDF",
+      "kind": "script",
+      "label": "Write SDF",
+      "origin": "custom:node_8736ba60",
+      "language": "python",
+      "in": [
+        {
+          "id": "records",
+          "name": "records",
+          "dtype": "list",
+          "description": "List of SMILES strings or record dicts (each with a 'smiles' key)",
+          "role": "data"
+        },
+        {
+          "id": "output_path",
+          "name": "output_path",
+          "dtype": "file",
+          "description": "Destination path; .sdf writes an SD file, anything else writes SMILES lines",
+          "role": "sink"
+        },
+        {
+          "id": "smiles_key",
+          "name": "smiles_key",
+          "dtype": "string",
+          "description": "Record key that holds the SMILES value",
+          "role": "param"
+        },
+        {
+          "id": "name_key",
+          "name": "name_key",
+          "dtype": "string",
+          "description": "Record key that holds the molecule name",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "output_path",
+          "name": "output_path",
+          "dtype": "file",
+          "description": "Path that was written"
+        },
+        {
+          "id": "num_written",
+          "name": "num_written",
+          "dtype": "int",
+          "description": "Number of molecules written"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def write_molecule_file(records=[], output_path=\"molecules.sdf\", smiles_key=\"smiles\", name_key=\"name\"):\n    import os\n    from rdkit import Chem\n\n    ext = os.path.splitext(output_path)[1].lower()\n    mols = []\n    for rec in records or []:\n        if isinstance(rec, str):\n            rec = {smiles_key: rec}\n        smi = rec.get(smiles_key) or rec.get(\"smiles\")\n        if not smi:\n            continue\n        mol = Chem.MolFromSmiles(smi)\n        if mol is None:\n            continue\n        if name_key and rec.get(name_key):\n            mol.SetProp(\"_Name\", str(rec[name_key]))\n        for k, v in rec.items():\n            if k in (smiles_key, \"smiles\", \"molblock\"):\n                continue\n            try:\n                mol.SetProp(str(k), str(v))\n            except Exception:\n                pass\n        mols.append(mol)\n\n    if ext in (\".sdf\", \".sd\"):\n        writer = Chem.SDWriter(output_path)\n        for m in mols:\n            writer.write(m)\n        writer.close()\n    else:\n        with open(output_path, \"w\") as f:\n            for m in mols:\n                name = m.GetProp(\"_Name\") if m.HasProp(\"_Name\") else \"\"\n                f.write(Chem.MolToSmiles(m) + (\" \" + name if name else \"\") + \"\\n\")\n\n    result = {\"output_path\": output_path, \"num_written\": len(mols)}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "write_molecule_file",
+        "output_path": "${WORKSPACE}/data/rdkit-dataset/results/long/rd-l01/library.sdf"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 562
+      }
+    },
+    {
+      "id": "in_simsearch_query_smiles",
+      "ref": "sys:data:string",
+      "title": "simsearch query_smiles",
+      "desc": "Input query_smiles for simsearch",
+      "kind": "tool",
+      "label": "simsearch query_smiles",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "CC(=O)Oc1ccccc1C(=O)O"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 842
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "lib_path.value",
+      "to": "read_lib.file_path"
+    },
+    {
+      "from": "read_lib.smiles_list",
+      "to": "simsearch.smiles_list"
+    },
+    {
+      "from": "simsearch.top_hit",
+      "to": "dl.smiles"
+    },
+    {
+      "from": "simsearch.top_hit",
+      "to": "desc.smiles"
+    },
+    {
+      "from": "read_lib.smiles_list",
+      "to": "grid.smiles_list"
+    },
+    {
+      "from": "read_lib.records",
+      "to": "write_sdf.records"
+    },
+    {
+      "from": "in_simsearch_query_smiles.value",
+      "to": "simsearch.query_smiles"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

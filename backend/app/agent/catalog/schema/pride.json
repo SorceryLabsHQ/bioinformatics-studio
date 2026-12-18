@@ -1,0 +1,1 @@
+{"base_url": "https://www.ebi.ac.uk/pride/ws/archive/v2", "endpoints": ["/projects", "/projects/{accession}", "/files/search"], "note": "PRIDE Archive — /projects?keyword=<text>&pageSize=N searches datasets (accessions PXD...); /files/search?project=<PXD> lists files."}

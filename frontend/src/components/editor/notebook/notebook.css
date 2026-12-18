@@ -1,0 +1,343 @@
+/* Copyright 2026 Sorcery Labs, Inc.
+ * SPDX-License-Identifier: Apache-2.0 */
+
+.nbk-prose {
+  outline: none;
+  min-height: 60vh;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--foreground);
+  caret-color: var(--primary);
+}
+
+.nbk-prose ::selection {
+  background: color-mix(in srgb, var(--primary) 30%, transparent);
+}
+
+.nbk-prose h1 {
+  font-size: 1.75em;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  margin: 0.4em 0 0.5em;
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--border);
+}
+
+.nbk-prose h2 {
+  font-size: 1.3em;
+  font-weight: 600;
+  margin: 1.1em 0 0.35em;
+}
+
+.nbk-prose h3 {
+  font-size: 1.1em;
+  font-weight: 600;
+  margin: 0.8em 0 0.3em;
+}
+
+.nbk-prose h4 {
+  font-size: 1em;
+  font-weight: 600;
+  margin: 0.7em 0 0.25em;
+}
+
+.nbk-prose h5,
+.nbk-prose h6 {
+  font-size: 0.92em;
+  font-weight: 600;
+  margin: 0.6em 0 0.25em;
+}
+
+.nbk-prose p {
+  margin: 0.4em 0;
+}
+
+.nbk-prose ul,
+.nbk-prose ol {
+  padding-left: 1.5em;
+  margin: 0.4em 0;
+}
+
+.nbk-prose ul {
+  list-style: disc;
+}
+
+.nbk-prose ol {
+  list-style: decimal;
+}
+
+.nbk-prose li {
+  margin: 0.15em 0;
+}
+
+.nbk-prose strong {
+  font-weight: 600;
+}
+
+.nbk-prose a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.nbk-prose code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85em;
+  background: var(--muted);
+  border-radius: 4px;
+  padding: 0.1em 0.35em;
+}
+
+.nbk-prose pre {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85em;
+  background: var(--muted);
+  border-radius: 8px;
+  padding: 0.7em 0.9em;
+  margin: 0.6em 0;
+  overflow-x: auto;
+}
+
+.nbk-prose pre code {
+  background: none;
+  padding: 0;
+}
+
+.nbk-prose blockquote {
+  border-left: 3px solid var(--border);
+  padding-left: 0.9em;
+  margin: 0.6em 0;
+  color: var(--muted-foreground);
+}
+
+/* Plain text tables (markdown tables, pasted HTML) */
+.nbk-prose table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.8em 0;
+  font-size: 0.92em;
+  table-layout: auto;
+  overflow: hidden;
+}
+
+.nbk-prose th,
+.nbk-prose td {
+  border: 1px solid var(--border);
+  padding: 0.4em 0.7em;
+  vertical-align: top;
+  text-align: left;
+  min-width: 3em;
+  position: relative;
+}
+
+.nbk-prose th {
+  background: var(--muted);
+  font-weight: 600;
+}
+
+.nbk-prose td > p,
+.nbk-prose th > p {
+  margin: 0;
+}
+
+.nbk-prose .selectedCell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--primary) 18%, transparent);
+  pointer-events: none;
+}
+
+/* JSON cell toggle — a cell whose text is a complete object/array
+ * gets a corner {} widget; open swaps the raw text for the pretty
+ * print inside the same cell */
+.nbk-prose td.nbk-json-open > p,
+.nbk-prose th.nbk-json-open > p {
+  /* the widget lives inside this paragraph, so display:none would kill
+   * it too — collapse the raw text's metrics instead; the widget and
+   * the pretty block set their own sizes */
+  font-size: 0;
+  line-height: 0;
+}
+
+.nbk-prose .nbk-jsoncell-toggle {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--card);
+  color: var(--muted-foreground);
+  opacity: 0.4;
+  cursor: pointer;
+}
+
+.nbk-prose td:hover .nbk-jsoncell-toggle,
+.nbk-prose th:hover .nbk-jsoncell-toggle,
+.nbk-prose .nbk-jsoncell-widget.open .nbk-jsoncell-toggle {
+  opacity: 1;
+}
+
+.nbk-prose .nbk-jsoncell-toggle:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.nbk-prose .nbk-jsoncell-pretty {
+  /* not a boxed preview — it replaces the cell's text, so it keeps
+   * the cell's own typography. Absolute font-size because the open
+   * state's parent <p> is collapsed to 0 (em would compute to 0) */
+  display: block;
+  margin: 0;
+  padding: 0;
+  max-height: 260px;
+  overflow: auto;
+  font-family: var(--font-mono, monospace);
+  font-size: 10px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+}
+
+.nbk-prose .tableWrapper {
+  overflow-x: auto;
+}
+
+.nbk-prose hr {
+  border: 0;
+  height: 2px;
+  margin: 1.6em 0;
+  background: color-mix(in srgb, var(--primary) 60%, transparent);
+  border-radius: 1px;
+}
+
+/* Selected divider — outlines don't render on <hr>, so tint the bar + glow */
+.nbk-prose hr.ProseMirror-selectednode {
+  outline: none;
+  background: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 20%, transparent);
+  border-radius: 2px;
+}
+
+/* Custom block nodes get a drag-handle affordance */
+.nbk-prose .ProseMirror-selectednode {
+  outline: 2px solid color-mix(in srgb, var(--primary) 35%, transparent);
+  border-radius: 6px;
+}
+
+/* Slash / mention popup — appended to body, keep scrollbar discoverable */
+.nbk-slash-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.nbk-slash-scroll::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--muted-foreground) 35%, transparent);
+  border-radius: 3px;
+}
+
+.nbk-slash-scroll::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--muted-foreground) 55%, transparent);
+}
+
+/* Task lists (protocol checklists) */
+.nbk-prose ul[data-type='taskList'] {
+  list-style: none;
+  padding-left: 0.2em;
+}
+
+.nbk-prose ul[data-type='taskList'] li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5em;
+  margin: 0.05em 0;
+}
+
+.nbk-prose ul[data-type='taskList'] li p {
+  margin: 0;
+}
+
+.nbk-prose ul[data-type='taskList'] li > label {
+  margin-top: 0.3em;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.nbk-prose ul[data-type='taskList'] li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.nbk-prose ul[data-type='taskList'] input[type='checkbox'] {
+  accent-color: var(--primary);
+  width: 0.95em;
+  height: 0.95em;
+  cursor: pointer;
+}
+
+.nbk-prose ul[data-type='taskList'] li[data-checked='true'] > div {
+  color: var(--muted-foreground);
+  text-decoration: line-through;
+}
+
+/* ── Inline AI review diff (reviewDiff.ts) ── */
+.nbk-prose .nbk-diff-added {
+  background: rgba(34, 197, 94, 0.12);
+  box-shadow: inset 3px 0 0 rgb(34, 197, 94);
+  border-radius: 4px;
+  padding-left: 8px;
+}
+
+.nbk-prose .nbk-diff-removed {
+  background: rgba(239, 68, 68, 0.12);
+  box-shadow: inset 3px 0 0 rgb(239, 68, 68);
+  border-radius: 4px;
+  color: var(--muted-foreground);
+  text-decoration: line-through;
+  white-space: pre-wrap;
+  font-size: 0.92em;
+  margin: 4px 0;
+  padding: 2px 8px;
+  user-select: none;
+}
+
+/* ── side-drop indicator: dragged block will form/join a column ── */
+.nbk-prose [data-side-drop="left"] {
+  box-shadow: inset 4px 0 0 var(--primary);
+}
+
+.nbk-prose [data-side-drop="right"] {
+  box-shadow: inset -4px 0 0 var(--primary);
+}
+
+/* columns row: blocks inside columns keep their own margins but the
+ * row itself stays flush */
+.nbk-prose .nbk-columns .nbk-column-body > :first-child {
+  margin-top: 0;
+}
+
+/* tiptap's React renderer inserts wrapper divs between the flex row and
+ * its columns — make them layout-transparent so columns are flex items */
+.nbk-prose .nbk-columns-row > [data-node-view-content-react],
+.nbk-prose .nbk-columns-row > [data-node-view-content-react] > .react-renderer {
+  display: contents;
+}
+
+/* during a block drag, inner controls must not swallow drag events */
+.nbk-prose.nbk-dragging input,
+.nbk-prose.nbk-dragging textarea,
+.nbk-prose.nbk-dragging select,
+.nbk-prose.nbk-dragging button,
+.nbk-prose.nbk-dragging canvas,
+.nbk-prose.nbk-dragging iframe,
+.nbk-prose.nbk-dragging .cm-editor,
+.nbk-prose.nbk-dragging .monaco-editor {
+  pointer-events: none;
+}

@@ -1,0 +1,193 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a24401d615460811",
+  "name": "dk-m03-poses-sdf-ngl",
+  "meta": {
+    "created": "2026-12-05T02:21:40.757Z",
+    "modified": "2026-12-05T02:21:40.757Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Convert aspirin's docked poses to SDF + NGL scene",
+      "id": "poses",
+      "ref": "custom:node_fcb57616",
+      "kind": "script",
+      "title": "Docking: Poses to SDF + NGL Scene",
+      "label": "Docking: Poses to SDF + NGL Scene",
+      "origin": "custom:node_fcb57616",
+      "language": "bash",
+      "in": [
+        {
+          "id": "CONDA_ENV",
+          "name": "CONDA_ENV",
+          "dtype": "any",
+          "description": "docking-biostudio \u2014 conda environment name",
+          "role": "data"
+        },
+        {
+          "id": "POSES_PDBQT",
+          "name": "POSES_PDBQT",
+          "dtype": "file",
+          "description": "out/docking/docked.pdbqt \u2014 Vina output poses",
+          "role": "data"
+        },
+        {
+          "id": "OUTPUT_SDF",
+          "name": "OUTPUT_SDF",
+          "dtype": "file",
+          "description": "out/docking/poses.sdf \u2014 multi-pose SDF output",
+          "role": "sink"
+        },
+        {
+          "id": "RECEPTOR_PDB",
+          "name": "RECEPTOR_PDB",
+          "dtype": "file",
+          "description": "data/receptors/1iep.pdb \u2014 optional receptor to include in the NGL scene",
+          "role": "data"
+        },
+        {
+          "id": "BOX_PDB",
+          "name": "BOX_PDB",
+          "dtype": "file",
+          "description": "out/docking/box.pdb \u2014 optional box wireframe to include in the NGL scene",
+          "role": "data"
+        }
+      ],
+      "out": [
+        {
+          "id": "output_sdf",
+          "name": "output_sdf",
+          "dtype": "any",
+          "description": "out/docking/poses.sdf \u2014 docked poses (feed RDKit analysis nodes)"
+        },
+        {
+          "id": "num_written",
+          "name": "num_written",
+          "dtype": "int",
+          "description": "6 \u2014 poses converted (can be < num_poses if obabel drops unsanitizable models)"
+        },
+        {
+          "id": "ngl_structures",
+          "name": "ngl_structures",
+          "dtype": "any",
+          "description": "[{receptor cartoon}, {box line}, {poses ball+stick}] \u2014 JSON spec list; connect to NGL Viewer 'structures' input"
+        }
+      ],
+      "params": {
+        "code": "#!/bin/bash\nset -euo pipefail\n\n# Input variables (will become input handles)\nCONDA_ENV=\"${CONDA_ENV:-docking-biostudio}\"\nPOSES_PDBQT=\"\"\nOUTPUT_SDF=\"out/docking/poses.sdf\"\nRECEPTOR_PDB=\"\"\nBOX_PDB=\"\"\n\n# Activate conda environment\nif command -v conda &>/dev/null; then\n    set +u\n    eval \"$(conda shell.bash hook)\"\n    conda activate \"$CONDA_ENV\"\n    set -u\n    echo \"Activated conda env: $CONDA_ENV\"\nelse\n    echo \"Conda not found - running in current environment\"\nfi\n\nif [ ! -f \"$POSES_PDBQT\" ]; then\n    echo \"ERROR: poses file not found: $POSES_PDBQT\" >&2\n    exit 1\nfi\nmkdir -p \"$(dirname \"$OUTPUT_SDF\")\"\n\n# obabel may drop poses it cannot sanitize - that is expected, not fatal\nobabel -ipdbqt \"$POSES_PDBQT\" -osdf -O \"$OUTPUT_SDF\" 2>/dev/null || true\n\nif [ ! -s \"$OUTPUT_SDF\" ]; then\n    echo \"ERROR: no poses could be converted to SDF\" >&2\n    exit 1\nfi\nNWRITTEN=$(grep -c '^\\$\\$\\$\\$' \"$OUTPUT_SDF\" || true)\necho \"Wrote $NWRITTEN pose(s) to $OUTPUT_SDF\"\n\n# Build an NGL-ready structure list: receptor + box + poses, one wire to NGL Viewer\nNGL=\"[\"; FIRST=1\nif [ -n \"$RECEPTOR_PDB\" ] && [ -f \"$RECEPTOR_PDB\" ]; then\n    NGL+=\"{\\\"file_path\\\":\\\"$(realpath \"$RECEPTOR_PDB\")\\\",\\\"file_type\\\":\\\"pdb\\\",\\\"representation\\\":\\\"cartoon\\\",\\\"name\\\":\\\"receptor\\\"}\"\n    FIRST=0\nfi\nif [ -n \"$BOX_PDB\" ] && [ -f \"$BOX_PDB\" ]; then\n    [ \"$FIRST\" -eq 0 ] && NGL+=\",\"\n    NGL+=\"{\\\"file_path\\\":\\\"$(realpath \"$BOX_PDB\")\\\",\\\"file_type\\\":\\\"pdb\\\",\\\"representation\\\":\\\"line\\\",\\\"name\\\":\\\"docking box\\\",\\\"options\\\":{\\\"colorScheme\\\":\\\"uniform\\\",\\\"colorValue\\\":\\\"yellow\\\"}}\"\n    FIRST=0\nfi\n[ \"$FIRST\" -eq 0 ] && NGL+=\",\"\nNGL+=\"{\\\"file_path\\\":\\\"$(realpath \"$OUTPUT_SDF\")\\\",\\\"file_type\\\":\\\"sdf\\\",\\\"representation\\\":\\\"ball+stick\\\",\\\"name\\\":\\\"docked poses\\\"}\"\nNGL+=\"]\"\n\necho \"__BASH_OUTPUT__ output_sdf=$(realpath \"$OUTPUT_SDF\")\"\necho \"__BASH_OUTPUT__ num_written=$NWRITTEN\"\necho \"__BASH_OUTPUT__ ngl_structures=$NGL\"\n",
+        "function_name": "docking_poses_to_sdf_ngl_scene",
+        "CONDA_ENV": "docking-biostudio",
+        "OUTPUT_SDF": "${WORKSPACE}/data/docking-dataset/results/medium/dk-m03-poses-sdf-ngl/aspirin_poses.sdf"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "in_poses_POSES_PDBQT",
+      "ref": "sys:data:string",
+      "title": "aspirin_docked.pdbqt",
+      "desc": "Input POSES_PDBQT for poses",
+      "kind": "tool",
+      "label": "aspirin_docked.pdbqt",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "${WORKSPACE}/data/docking-dataset/results/medium/dk-m01-single-dock/aspirin_docked.pdbqt"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 306
+      }
+    },
+    {
+      "id": "in_poses_RECEPTOR_PDB",
+      "ref": "sys:data:string",
+      "title": "6lu7_protein.pdb",
+      "desc": "Input RECEPTOR_PDB for poses",
+      "kind": "tool",
+      "label": "6lu7_protein.pdb",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "${WORKSPACE}/data/docking-dataset/inputs/receptors/6lu7_protein.pdb"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 444
+      }
+    },
+    {
+      "id": "in_poses_BOX_PDB",
+      "ref": "sys:data:string",
+      "title": "box.pdb",
+      "desc": "Input BOX_PDB for poses",
+      "kind": "tool",
+      "label": "box.pdb",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "${WORKSPACE}/data/docking-dataset/results/short/dk-s03-box-define/box.pdb"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 582
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "in_poses_POSES_PDBQT.value",
+      "to": "poses.POSES_PDBQT"
+    },
+    {
+      "from": "in_poses_RECEPTOR_PDB.value",
+      "to": "poses.RECEPTOR_PDB"
+    },
+    {
+      "from": "in_poses_BOX_PDB.value",
+      "to": "poses.BOX_PDB"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

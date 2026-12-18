@@ -1,0 +1,308 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a24410b8088f6781",
+  "name": "rd-sv03-stereo-grid-desc",
+  "meta": {
+    "created": "2026-12-05T02:37:56.104Z",
+    "modified": "2026-12-05T02:37:56.104Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Warfarin SMILES input for stereoisomer expansion",
+      "id": "in_smiles",
+      "params": {
+        "value": "CC(=O)CC(c1ccccc1)c1c(O)c2ccccc2oc1=O"
+      },
+      "ref": "sys:data:string",
+      "title": "warfarin_smiles",
+      "kind": "tool",
+      "label": "warfarin_smiles",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Enumerate warfarin stereoisomers",
+      "id": "stereo",
+      "params": {
+        "code": "def enumerate_stereoisomers(smiles=\"\", max_isomers=256, only_unassigned=True):\n    from rdkit import Chem\n    from rdkit.Chem.EnumerateStereoisomers import EnumerateStereoisomers, StereoEnumerationOptions\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    opts = StereoEnumerationOptions(onlyUnassigned=only_unassigned, maxIsomers=int(max_isomers))\n    isomers = sorted({Chem.MolToSmiles(m, isomericSmiles=True) for m in EnumerateStereoisomers(mol, options=opts)})\n\n    result = {\"stereoisomers\": isomers, \"num_stereoisomers\": len(isomers)}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "enumerate_stereoisomers",
+        "max_isomers": 8
+      },
+      "ref": "custom:node_8e76523c",
+      "title": "Enumerate Stereoisomers",
+      "kind": "script",
+      "label": "Enumerate Stereoisomers",
+      "origin": "custom:node_8e76523c",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        },
+        {
+          "id": "max_isomers",
+          "name": "max_isomers",
+          "dtype": "int",
+          "description": "Cap on the number of stereoisomers",
+          "role": "param"
+        },
+        {
+          "id": "only_unassigned",
+          "name": "only_unassigned",
+          "dtype": "bool",
+          "description": "Only enumerate unassigned stereocenters (existing stereo stays fixed)",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "stereoisomers",
+          "name": "stereoisomers",
+          "dtype": "list",
+          "description": "Isomeric SMILES of all stereoisomers"
+        },
+        {
+          "id": "num_stereoisomers",
+          "name": "num_stereoisomers",
+          "dtype": "int",
+          "description": "Number of stereoisomers found"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Draw stereoisomer set as a grid PNG",
+      "id": "grid",
+      "params": {
+        "code": "def draw_molecule_grid(smiles_list=[], output_path=\"molecule_grid.png\", mols_per_row=4, cell_width=250, cell_height=200, legends=\"\"):\n    from rdkit import Chem\n    from rdkit.Chem import Draw\n\n    mols = []\n    for smi in smiles_list or []:\n        m = Chem.MolFromSmiles(smi)\n        if m is not None:\n            Draw.rdMolDraw2D.PrepareMolForDrawing(m)\n            mols.append(m)\n    if not mols:\n        raise ValueError(\"No valid molecules to draw\")\n\n    legends_list = [l.strip() for l in (legends or \"\").split(\",\") if l.strip()]\n    img = Draw.MolsToGridImage(\n        mols,\n        molsPerRow=int(mols_per_row),\n        subImgSize=(int(cell_width), int(cell_height)),\n        legends=legends_list[: len(mols)] or None,\n    )\n    img.save(output_path)\n\n    result = {\"image_path\": output_path, \"num_drawn\": len(mols)}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "draw_molecule_grid",
+        "mols_per_row": 4,
+        "output_path": "${WORKSPACE}/data/variant-dataset/results/rdkit/long/rd-sv03/stereoisomers.png"
+      },
+      "ref": "custom:node_bd0d8fb9",
+      "title": "Draw Molecule Grid",
+      "kind": "script",
+      "label": "Draw Molecule Grid",
+      "origin": "custom:node_bd0d8fb9",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles_list",
+          "name": "smiles_list",
+          "dtype": "list",
+          "description": "SMILES to draw",
+          "role": "data"
+        },
+        {
+          "id": "output_path",
+          "name": "output_path",
+          "dtype": "file",
+          "description": "PNG destination path",
+          "role": "sink"
+        },
+        {
+          "id": "mols_per_row",
+          "name": "mols_per_row",
+          "dtype": "int",
+          "description": "Molecules per grid row",
+          "role": "param"
+        },
+        {
+          "id": "cell_width",
+          "name": "cell_width",
+          "dtype": "int",
+          "description": "Cell width in pixels",
+          "role": "param"
+        },
+        {
+          "id": "cell_height",
+          "name": "cell_height",
+          "dtype": "int",
+          "description": "Cell height in pixels",
+          "role": "param"
+        },
+        {
+          "id": "legends",
+          "name": "legends",
+          "dtype": "string",
+          "description": "Comma-separated captions, one per molecule",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "image_path",
+          "name": "image_path",
+          "dtype": "file",
+          "description": "Path of the grid PNG that was written"
+        },
+        {
+          "id": "num_drawn",
+          "name": "num_drawn",
+          "dtype": "int",
+          "description": "Number of molecules drawn"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Descriptor battery on caffeine as a parallel profile",
+      "id": "desc",
+      "ref": "custom:node_efee1fb2",
+      "title": "Calculate Descriptors",
+      "kind": "script",
+      "label": "Calculate Descriptors",
+      "origin": "custom:node_efee1fb2",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "descriptors",
+          "name": "descriptors",
+          "dtype": "dict",
+          "description": "Dict of 2D descriptors: MolWt, ExactMolWt, MolLogP, MolMR, TPSA, NumHDonors, NumHAcceptors, NumRotatableBonds, ring counts, FractionCSP3, formula and more",
+          "fields": [
+            "MolWt",
+            "ExactMolWt",
+            "Formula",
+            "MolLogP",
+            "MolMR",
+            "TPSA",
+            "NumHDonors",
+            "NumHAcceptors",
+            "NumRotatableBonds",
+            "RingCount",
+            "NumAromaticRings",
+            "NumAliphaticRings",
+            "NumHeterocycles",
+            "HeavyAtomCount",
+            "FractionCSP3",
+            "NumAtoms",
+            "NumBonds",
+            "NumHeteroatoms",
+            "FormalCharge",
+            "NumRadicalElectrons",
+            "NumValenceElectrons",
+            "NumAmideBonds",
+            "NumBridgeheadAtoms",
+            "NumSpiroAtoms"
+          ]
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def calculate_descriptors(smiles=\"\"):\n    from rdkit import Chem\n    from rdkit.Chem import Descriptors, Crippen, rdMolDescriptors\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    descriptors = {\n        \"MolWt\": Descriptors.MolWt(mol),\n        \"ExactMolWt\": Descriptors.ExactMolWt(mol),\n        \"MolLogP\": Crippen.MolLogP(mol),\n        \"MolMR\": Crippen.MolMR(mol),\n        \"TPSA\": rdMolDescriptors.CalcTPSA(mol),\n        \"NumHDonors\": rdMolDescriptors.CalcNumHBD(mol),\n        \"NumHAcceptors\": rdMolDescriptors.CalcNumHBA(mol),\n        \"NumRotatableBonds\": rdMolDescriptors.CalcNumRotatableBonds(mol),\n        \"NumAromaticRings\": rdMolDescriptors.CalcNumAromaticRings(mol),\n        \"NumAliphaticRings\": rdMolDescriptors.CalcNumAliphaticRings(mol),\n        \"RingCount\": rdMolDescriptors.CalcNumRings(mol),\n        \"FractionCSP3\": rdMolDescriptors.CalcFractionCSP3(mol),\n        \"HeavyAtomCount\": mol.GetNumHeavyAtoms(),\n        \"NumHeteroatoms\": rdMolDescriptors.CalcNumHeteroatoms(mol),\n        \"NumValenceElectrons\": Descriptors.NumValenceElectrons(mol),\n        \"NumRadicalElectrons\": Descriptors.NumRadicalElectrons(mol),\n        \"NumAmideBonds\": rdMolDescriptors.CalcNumAmideBonds(mol),\n        \"NumHeterocycles\": rdMolDescriptors.CalcNumHeterocycles(mol),\n        \"NumSpiroAtoms\": rdMolDescriptors.CalcNumSpiroAtoms(mol),\n        \"NumBridgeheadAtoms\": rdMolDescriptors.CalcNumBridgeheadAtoms(mol),\n        \"FormalCharge\": Chem.GetFormalCharge(mol),\n        \"Formula\": rdMolDescriptors.CalcMolFormula(mol),\n        \"NumAtoms\": mol.GetNumAtoms(),\n        \"NumBonds\": mol.GetNumBonds(),\n    }\n    result = {\"descriptors\": descriptors}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "calculate_descriptors"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 190
+      }
+    },
+    {
+      "desc": "Caffeine SMILES input for the descriptor branch",
+      "id": "in2_smiles",
+      "params": {
+        "value": "Cn1cnc2c1c(=O)n(C)c(=O)n2C"
+      },
+      "ref": "sys:data:string",
+      "title": "caffeine_smiles",
+      "kind": "tool",
+      "label": "caffeine_smiles",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 138
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "in_smiles.value",
+      "to": "stereo.smiles"
+    },
+    {
+      "from": "stereo.stereoisomers",
+      "to": "grid.smiles_list"
+    },
+    {
+      "from": "in2_smiles.value",
+      "to": "desc.smiles"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

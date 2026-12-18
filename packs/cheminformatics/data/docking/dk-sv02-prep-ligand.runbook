@@ -1,0 +1,109 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a2441193759e49f0",
+  "name": "dk-sv02-prep-ligand",
+  "meta": {
+    "created": "2026-12-05T02:38:52.277Z",
+    "modified": "2026-12-05T02:38:52.277Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Naproxen 3D SDF for ligand preparation",
+      "id": "in_sdf",
+      "params": {
+        "value": "${WORKSPACE}/data/docking-dataset/inputs/ligands/naproxen.sdf"
+      },
+      "ref": "sys:data:string",
+      "title": "naproxen_sdf",
+      "kind": "tool",
+      "label": "naproxen_sdf",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Meeko-prep naproxen SDF to PDBQT",
+      "id": "preplig",
+      "params": {
+        "code": "#!/bin/bash\nset -euo pipefail\n\n# Input variables (will become input handles)\nCONDA_ENV=\"${CONDA_ENV:-docking-biostudio}\"\nINPUT_FILE=\"\"\nOUTPUT_PDBQT=\"out/docking/ligand.pdbqt\"\n\n# Activate conda environment\nif command -v conda &>/dev/null; then\n    set +u\n    eval \"$(conda shell.bash hook)\"\n    conda activate \"$CONDA_ENV\"\n    set -u\n    echo \"Activated conda env: $CONDA_ENV\"\nelse\n    echo \"Conda not found - running in current environment\"\nfi\n\nif [ ! -f \"$INPUT_FILE\" ]; then\n    echo \"ERROR: ligand file not found: $INPUT_FILE\" >&2\n    exit 1\nfi\nmkdir -p \"$(dirname \"$OUTPUT_PDBQT\")\"\n\next=\"${INPUT_FILE##*.}\"\nif [ \"$ext\" = \"pdbqt\" ]; then\n    cp \"$INPUT_FILE\" \"$OUTPUT_PDBQT\"\n    echo \"Input already PDBQT - copied to $OUTPUT_PDBQT\"\nelse\n    mk_prepare_ligand.py -i \"$INPUT_FILE\" -o \"$OUTPUT_PDBQT\"\nfi\n\nif [ ! -s \"$OUTPUT_PDBQT\" ]; then\n    echo \"ERROR: ligand PDBQT was not produced\" >&2\n    exit 1\nfi\necho \"__BASH_OUTPUT__ ligand_pdbqt=$(realpath \"$OUTPUT_PDBQT\")\"\n",
+        "function_name": "docking_prepare_ligand",
+        "CONDA_ENV": "docking-biostudio",
+        "OUTPUT_PDBQT": "${WORKSPACE}/data/variant-dataset/results/docking/medium/dk-sv02/naproxen.pdbqt"
+      },
+      "ref": "custom:node_0492f960",
+      "title": "Docking: Prepare Ligand",
+      "kind": "script",
+      "label": "Docking: Prepare Ligand",
+      "origin": "custom:node_0492f960",
+      "language": "bash",
+      "in": [
+        {
+          "id": "CONDA_ENV",
+          "name": "CONDA_ENV",
+          "dtype": "any",
+          "description": "docking-biostudio \u2014 conda environment name",
+          "role": "data"
+        },
+        {
+          "id": "INPUT_FILE",
+          "name": "INPUT_FILE",
+          "dtype": "file",
+          "description": "out/rdkit/ligand.sdf \u2014 3D ligand file (sdf/mol/mol2, or pdbqt to pass through)",
+          "role": "data"
+        },
+        {
+          "id": "OUTPUT_PDBQT",
+          "name": "OUTPUT_PDBQT",
+          "dtype": "any",
+          "description": "out/docking/ligand.pdbqt \u2014 output PDBQT path",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "ligand_pdbqt",
+          "name": "ligand_pdbqt",
+          "dtype": "any",
+          "description": "out/docking/ligand.pdbqt \u2014 prepared ligand, feed to Vina Docking"
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "in_sdf.value",
+      "to": "preplig.INPUT_FILE"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

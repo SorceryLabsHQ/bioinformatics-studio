@@ -1,0 +1,1 @@
+{"base_url": "https://www.ebi.ac.uk/QuickGO/services", "endpoints": ["/ontology/go/search", "/ontology/go/terms/{go_id}", "/annotation/search", "/geneproduct/search"], "note": "REST API for Gene Ontology terms and annotations"}

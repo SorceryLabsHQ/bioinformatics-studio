@@ -1,0 +1,329 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a244030daf22a06c",
+  "name": "rdk-dk-s02-standardize-prepare",
+  "meta": {
+    "created": "2026-12-05T02:23:00.527Z",
+    "modified": "2026-12-05T02:23:00.527Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Standardize aspirin_sodium: largest fragment + neutralize",
+      "id": "std",
+      "ref": "custom:node_50fc5483",
+      "kind": "script",
+      "title": "Standardize Molecule",
+      "label": "Standardize Molecule",
+      "origin": "custom:node_50fc5483",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule to standardize",
+          "role": "param"
+        },
+        {
+          "id": "keep_largest_fragment",
+          "name": "keep_largest_fragment",
+          "dtype": "bool",
+          "description": "Strip salts/solvents, keeping the largest organic fragment",
+          "role": "param"
+        },
+        {
+          "id": "neutralize",
+          "name": "neutralize",
+          "dtype": "bool",
+          "description": "Neutralize charges where possible",
+          "role": "param"
+        },
+        {
+          "id": "canonical_tautomer",
+          "name": "canonical_tautomer",
+          "dtype": "bool",
+          "description": "Pick the canonical tautomer",
+          "role": "param"
+        },
+        {
+          "id": "remove_stereo",
+          "name": "remove_stereo",
+          "dtype": "bool",
+          "description": "Remove all stereochemistry",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "Standardized canonical SMILES"
+        },
+        {
+          "id": "molblock",
+          "name": "molblock",
+          "dtype": "string",
+          "description": "Mol block of the standardized molecule"
+        },
+        {
+          "id": "num_fragments_before",
+          "name": "num_fragments_before",
+          "dtype": "int",
+          "description": "Number of disconnected fragments in the input"
+        },
+        {
+          "id": "fragments_removed",
+          "name": "fragments_removed",
+          "dtype": "int",
+          "description": "How many fragments were removed (salts/solvents)"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def standardize_molecule(smiles=\"\", keep_largest_fragment=True, neutralize=True, canonical_tautomer=True, remove_stereo=False):\n    from rdkit import Chem\n    from rdkit.Chem.MolStandardize import rdMolStandardize\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    num_before = len(Chem.GetMolFrags(mol))\n    mol = rdMolStandardize.Cleanup(mol)\n    if keep_largest_fragment:\n        mol = rdMolStandardize.FragmentParent(mol)\n    if neutralize:\n        mol = rdMolStandardize.Uncharger().uncharge(mol)\n    if canonical_tautomer:\n        mol = rdMolStandardize.CanonicalTautomer(mol)\n    if remove_stereo:\n        Chem.RemoveStereochemistry(mol)\n\n    num_after = len(Chem.GetMolFrags(mol))\n    result = {\n        \"smiles\": Chem.MolToSmiles(mol),\n        \"molblock\": Chem.MolToMolBlock(mol),\n        \"num_fragments_before\": num_before,\n        \"fragments_removed\": num_before - num_after,\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "standardize_molecule",
+        "keep_largest_fragment": true,
+        "neutralize": true
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Generate optimized 3D conformer of standardized aspirin",
+      "id": "conf",
+      "ref": "custom:node_ad1a2778",
+      "kind": "script",
+      "title": "Generate Conformer",
+      "label": "Generate Conformer",
+      "origin": "custom:node_ad1a2778",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        },
+        {
+          "id": "random_seed",
+          "name": "random_seed",
+          "dtype": "int",
+          "description": "Random seed for reproducible embedding",
+          "role": "param"
+        },
+        {
+          "id": "optimize",
+          "name": "optimize",
+          "dtype": "bool",
+          "description": "Run force-field optimization after embedding",
+          "role": "param"
+        },
+        {
+          "id": "max_iters",
+          "name": "max_iters",
+          "dtype": "int",
+          "description": "Force-field optimization iteration cap",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "molblock_3d",
+          "name": "molblock_3d",
+          "dtype": "string",
+          "description": "Mol block with embedded + optimized 3D coordinates"
+        },
+        {
+          "id": "converged",
+          "name": "converged",
+          "dtype": "bool",
+          "description": "True if force-field optimization converged"
+        },
+        {
+          "id": "force_field",
+          "name": "force_field",
+          "dtype": "string",
+          "description": "Force field used: mmff | uff | none"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def generate_conformer(smiles=\"\", random_seed=42, optimize=True, max_iters=500):\n    from rdkit import Chem\n    from rdkit.Chem import AllChem\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n    mol = Chem.AddHs(mol)\n\n    params = AllChem.ETKDGv3()\n    params.randomSeed = int(random_seed)\n    if AllChem.EmbedMolecule(mol, params) != 0:\n        raise ValueError(\"3D embedding failed\")\n\n    converged = True\n    force_field = \"none\"\n    if optimize:\n        if AllChem.MMFFHasAllMoleculeParams(mol):\n            force_field = \"mmff\"\n            converged = AllChem.MMFFOptimizeMolecule(mol, maxIters=int(max_iters)) == 0\n        else:\n            force_field = \"uff\"\n            converged = AllChem.UFFOptimizeMolecule(mol, maxIters=int(max_iters)) == 0\n\n    result = {\n        \"molblock_3d\": Chem.MolToMolBlock(mol),\n        \"converged\": converged,\n        \"force_field\": force_field,\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "generate_conformer",
+        "optimize": true
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 242
+      }
+    },
+    {
+      "desc": "Write 3D conformer to docking-ready SDF",
+      "id": "sdf",
+      "ref": "custom:node_b4e7c2a1",
+      "kind": "script",
+      "title": "Molblock to NGL Spec",
+      "label": "Molblock to NGL Spec",
+      "origin": "custom:node_b4e7c2a1",
+      "language": "python",
+      "in": [
+        {
+          "id": "molblock_3d",
+          "name": "molblock_3d",
+          "dtype": "string",
+          "description": "3D mol block (e.g. from Generate Conformer)",
+          "role": "param"
+        },
+        {
+          "id": "output_path",
+          "name": "output_path",
+          "dtype": "file",
+          "description": "SDF destination path, e.g. out/conformer_3d.sdf",
+          "role": "sink"
+        },
+        {
+          "id": "name",
+          "name": "name",
+          "dtype": "string",
+          "description": "Display name in the NGL viewer",
+          "role": "param"
+        },
+        {
+          "id": "representation",
+          "name": "representation",
+          "dtype": "string",
+          "description": "NGL representation: ball+stick, licorice, spacefill, line...",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "structures",
+          "name": "structures",
+          "dtype": "any",
+          "description": "NGL structures spec list \u2014 connect to the NGL Viewer 'structures' input"
+        },
+        {
+          "id": "sdf_path",
+          "name": "sdf_path",
+          "dtype": "file",
+          "description": "Absolute path of the written SDF file"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def molblock_to_ngl_structures(molblock_3d=\"\", output_path=\"out/conformer_3d.sdf\", name=\"conformer\", representation=\"ball+stick\"):\n    import os\n    import json as _json\n\n    path = os.path.abspath(output_path or \"conformer_3d.sdf\")\n    os.makedirs(os.path.dirname(path), exist_ok=True)\n    with open(path, \"w\") as f:\n        f.write(molblock_3d)\n        if not molblock_3d.rstrip().endswith(\"$$$$\"):\n            f.write(\"\\n$$$$\\n\")\n\n    structures = [{\"file_path\": path, \"file_type\": \"sdf\", \"representation\": representation, \"name\": name}]\n    result = {\"structures\": structures, \"sdf_path\": path}\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "molblock_to_ngl_structures",
+        "output_path": "${WORKSPACE}/data/rdkit-docking-dataset/results/short/rdk-dk-s02-standardize-prepare/aspirin_std.sdf",
+        "name": "aspirin_std"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "id": "in_std_smiles",
+      "ref": "sys:data:string",
+      "title": "std smiles",
+      "desc": "Input smiles for std",
+      "kind": "tool",
+      "label": "std smiles",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "CC(=O)Oc1ccccc1C(=O)O.[Na+]"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 522
+      }
+    },
+    {
+      "id": "in_conf_smiles",
+      "ref": "sys:data:string",
+      "title": "conf smiles",
+      "desc": "Input smiles for conf",
+      "kind": "tool",
+      "label": "conf smiles",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "CC(=O)Oc1ccccc1C(=O)O"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 660
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "conf.molblock_3d",
+      "to": "sdf.molblock_3d"
+    },
+    {
+      "from": "in_std_smiles.value",
+      "to": "std.smiles"
+    },
+    {
+      "from": "in_conf_smiles.value",
+      "to": "conf.smiles"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

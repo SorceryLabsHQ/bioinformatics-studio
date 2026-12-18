@@ -1,0 +1,182 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a243f0462c7af2bf",
+  "name": "rd-m07-brics-elaboration",
+  "meta": {
+    "created": "2026-12-05T02:02:29.804Z",
+    "modified": "2026-12-05T02:02:29.804Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Aspirin SMILES for fragmentation",
+      "id": "in_smiles",
+      "ref": "sys:data:string",
+      "title": "aspirin_smiles",
+      "kind": "tool",
+      "label": "aspirin_smiles",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "CC(=O)Oc1ccccc1C(=O)O"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Fragment aspirin by BRICS rules",
+      "id": "frag",
+      "ref": "custom:node_e1616c3d",
+      "title": "Fragment Molecule",
+      "kind": "script",
+      "label": "Fragment Molecule",
+      "origin": "custom:node_e1616c3d",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule to fragment",
+          "role": "param"
+        },
+        {
+          "id": "method",
+          "name": "method",
+          "dtype": "string",
+          "description": "Fragmentation method: 'brics' or 'recap'",
+          "role": "param"
+        },
+        {
+          "id": "min_fragment_size",
+          "name": "min_fragment_size",
+          "dtype": "int",
+          "description": "Minimum fragment size in atoms",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "fragments",
+          "name": "fragments",
+          "dtype": "list",
+          "description": "Fragment SMILES (BRICS keeps attachment-point dummy labels)"
+        },
+        {
+          "id": "num_fragments",
+          "name": "num_fragments",
+          "dtype": "int",
+          "description": "Number of fragments"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def fragment_molecule(smiles=\"\", method=\"brics\", min_fragment_size=1):\n    from rdkit import Chem\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    m = method.lower()\n    if m == \"recap\":\n        from rdkit.Chem import Recap\n        tree = Recap.RecapDecompose(mol, minFragmentSize=int(min_fragment_size))\n        fragments = sorted(tree.GetLeaves().keys()) if tree else []\n    elif m == \"brics\":\n        from rdkit.Chem import BRICS\n        fragments = sorted(BRICS.BRICSDecompose(mol, minFragmentSize=int(min_fragment_size)))\n    else:\n        raise ValueError(f\"Unknown fragmentation method: {method} (use 'recap' or 'brics')\")\n\n    result = {\"fragments\": fragments, \"num_fragments\": len(fragments)}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "fragment_molecule",
+        "method": "brics",
+        "min_fragment_size": 3
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Rebuild novel molecules from the BRICS fragments",
+      "id": "build",
+      "ref": "custom:node_60fdd9cf",
+      "title": "BRICS Build",
+      "kind": "script",
+      "label": "BRICS Build",
+      "origin": "custom:node_60fdd9cf",
+      "language": "python",
+      "in": [
+        {
+          "id": "fragment_smiles",
+          "name": "fragment_smiles",
+          "dtype": "list",
+          "description": "BRICS fragment SMILES (with dummy attachment labels, e.g. from Fragment Molecule)",
+          "role": "data"
+        },
+        {
+          "id": "max_products",
+          "name": "max_products",
+          "dtype": "int",
+          "description": "Cap on unique products returned",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "products",
+          "name": "products",
+          "dtype": "list",
+          "description": "Unique assembled molecule SMILES"
+        },
+        {
+          "id": "num_products",
+          "name": "num_products",
+          "dtype": "int",
+          "description": "Number of products built"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def brics_build(fragment_smiles=[], max_products=100):\n    from rdkit import Chem\n    from rdkit.Chem import BRICS\n\n    frags = [Chem.MolFromSmiles(s) for s in fragment_smiles or []]\n    frags = [f for f in frags if f is not None]\n    if not frags:\n        raise ValueError(\"No valid BRICS fragments provided\")\n\n    products = []\n    seen = set()\n    for prod in BRICS.BRICSBuild(frags):\n        smi = Chem.MolToSmiles(prod)\n        if smi not in seen:\n            seen.add(smi)\n            products.append(smi)\n        if len(products) >= int(max_products):\n            break\n\n    result = {\"products\": products, \"num_products\": len(products)}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "brics_build",
+        "max_products": 20
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "in_smiles.value",
+      "to": "frag.smiles"
+    },
+    {
+      "from": "frag.fragments",
+      "to": "build.fragment_smiles"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

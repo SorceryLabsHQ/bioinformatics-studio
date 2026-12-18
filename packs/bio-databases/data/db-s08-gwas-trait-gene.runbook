@@ -1,0 +1,265 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a248a8570f83ab0f",
+  "name": "db-s08-gwas-trait-gene",
+  "meta": {
+    "created": "2026-12-06T00:02:01.615Z",
+    "modified": "2026-12-06T00:02:01.615Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "id": "trait_in",
+      "ref": "sys:data:string",
+      "title": "trait_query",
+      "desc": "Trait to search in the GWAS Catalog",
+      "params": {
+        "value": "breast cancer"
+      },
+      "kind": "tool",
+      "label": "trait_query",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "search",
+      "ref": "custom:node_89ba63e5",
+      "title": "GWAS Catalog \u2014 Search",
+      "desc": "Search GWAS Catalog associations for the trait",
+      "params": {
+        "code": "def gwas_catalog_search(query='', limit=10):\n    import json as _json\n    from app.routes.ai_chat_agent.bio_fetchers import execute_database_operation\n\n    kwargs = {}\n    kwargs[\"query\"] = query\n    kwargs[\"limit\"] = int(limit)\n\n    res = execute_database_operation(\"gwas_catalog\", \"search\", **kwargs)\n    result = {\n        \"success\": bool(res.get(\"success\")) if isinstance(res, dict) else False,\n        \"result\": res.get(\"result\", res) if isinstance(res, dict) else res,\n        \"error\": res.get(\"error\", \"\") if isinstance(res, dict) else \"unexpected result\",\n    }\n    print(_json.dumps(result, indent=2, default=str))\n    return result\n\n_kw = {k: globals()[k] for k in ('query', 'limit') if k in globals()}\n_res = gwas_catalog_search(**_kw)\nglobals().update(_res if isinstance(_res, dict) else {'result': _res})\n",
+        "function_name": "gwas_catalog_search",
+        "limit": 5
+      },
+      "kind": "script",
+      "label": "GWAS Catalog \u2014 Search",
+      "origin": "custom:node_89ba63e5",
+      "language": "python",
+      "in": [
+        {
+          "id": "query",
+          "name": "query",
+          "dtype": "string",
+          "description": "Search query (e.g., \"breast cancer\", \"BMI\", \"Type 2 diabetes\")",
+          "role": "param"
+        },
+        {
+          "id": "limit",
+          "name": "limit",
+          "dtype": "int",
+          "description": "Max results",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "bool",
+          "description": "Whether the query succeeded"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "Raw result payload from GWAS Catalog.search"
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "string",
+          "description": "Error message if the query failed"
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "id": "pick_gene",
+      "kind": "script",
+      "ref": "sys:script:python",
+      "label": "Pick Mapped Gene",
+      "params": {
+        "code": "def pick_gene(result=None, success=None):\n    import json, re, urllib.request\n    # GWAS Catalog Solr payload: response.docs \u2014 gene docs carry ensemblID/biotype but no symbol,\n    # so resolve the symbol via Ensembl REST lookup before handing it downstream.\n    docs = ((result or {}).get(\"response\") or {}).get(\"docs\") or []\n    gene_docs = [d for d in docs if d.get(\"biotype\") and str(d.get(\"id\", \"\")).startswith(\"gene:\")]\n    gene_docs.sort(key=lambda d: 0 if d.get(\"biotype\") == \"protein_coding\" else 1)\n    if not gene_docs:\n        raise ValueError(f\"no gene docs in GWAS search result: {json.dumps(result, default=str)[:300]}\")\n    eid = gene_docs[0].get(\"ensemblID\")\n    if not eid:\n        raise ValueError(f\"gene doc has no ensemblID: {json.dumps(gene_docs[0], default=str)[:200]}\")\n    req = urllib.request.Request(\n        f\"https://rest.ensembl.org/lookup/id/{eid}\",\n        headers={\"Content-Type\": \"application/json\", \"Accept\": \"application/json\"},\n    )\n    with urllib.request.urlopen(req, timeout=30) as resp:\n        body = resp.read().decode()\n    try:\n        info = json.loads(body)\n        symbol = info.get(\"display_name\")\n    except Exception:\n        m = re.search(r'\"display_name\"\\s*:\\s*\"([^\"]+)\"', body)\n        symbol = m.group(1) if m else None\n    if not symbol:\n        raise ValueError(f\"Ensembl lookup returned no symbol for {eid}: {body[:200]}\")\n    out = {\"gene_symbol\": symbol, \"ensembl_id\": eid, \"biotype\": gene_docs[0].get(\"biotype\"), \"success\": bool(success)}\n    print(json.dumps(out, indent=2))\n    return out",
+        "function_name": "pick_gene"
+      },
+      "tags": [],
+      "tunables": [],
+      "env": {},
+      "in": [
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "",
+          "role": "data"
+        },
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "any",
+          "description": "",
+          "role": "data"
+        }
+      ],
+      "out": [
+        {
+          "id": "gene_symbol",
+          "name": "gene_symbol",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "ensembl_id",
+          "name": "ensembl_id",
+          "dtype": "string",
+          "description": ""
+        },
+        {
+          "id": "biotype",
+          "name": "biotype",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "out",
+          "name": "out",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "description": "Adapter: extract the first mapped gene symbol from the GWAS search result",
+      "title": "Pick Mapped Gene",
+      "language": "python",
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 0
+      }
+    },
+    {
+      "id": "by_gene_v2",
+      "kind": "script",
+      "ref": "sys:script:python",
+      "label": "GWAS Catalog: Associations By Gene (v2 REST)",
+      "params": {
+        "code": "def gwas_by_gene(gene_symbol=\"\", limit=10):\n    import json, urllib.request\n\n    url = (\n        \"https://www.ebi.ac.uk/gwas/rest/api/v2/associations\"\n        f\"?gene={gene_symbol}&size={int(limit)}\"\n    )\n    req = urllib.request.Request(url, headers={\"Accept\": \"application/json\"})\n    with urllib.request.urlopen(req, timeout=60) as resp:\n        data = json.loads(resp.read().decode())\n\n    assoc = data.get(\"_embedded\", {}).get(\"associations\", [])\n    rows = []\n    for a in assoc:\n        rows.append({\n            \"association_id\": a.get(\"association_id\"),\n            \"p_value\": a.get(\"p_value\"),\n            \"risk_allele\": a.get(\"strongest_allele\") or a.get(\"strongest_snp\"),\n            \"efo_traits\": [t.get(\"efo_trait\") for t in (a.get(\"efo_traits\") or [])],\n            \"snps\": [s.get(\"rs_id\") for s in (a.get(\"snps\") or [])],\n            \"study\": (a.get(\"study\") or {}).get(\"accession_id\") if isinstance(a.get(\"study\"), dict) else a.get(\"study\"),\n        })\n    out = {\"gene\": gene_symbol, \"n_associations\": len(rows), \"rows\": rows, \"success\": True}\n    print(json.dumps({\"gene\": gene_symbol, \"n\": len(rows), \"sample\": rows[:3]}, indent=2))\n    return out",
+        "function_name": "gwas_by_gene"
+      },
+      "tags": [],
+      "tunables": [],
+      "env": {},
+      "in": [
+        {
+          "id": "gene_symbol",
+          "name": "gene_symbol",
+          "dtype": "string",
+          "description": "",
+          "role": "param"
+        },
+        {
+          "id": "limit",
+          "name": "limit",
+          "dtype": "int",
+          "description": "",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "gene",
+          "name": "gene",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "n_associations",
+          "name": "n_associations",
+          "dtype": "int",
+          "description": ""
+        },
+        {
+          "id": "rows",
+          "name": "rows",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "out",
+          "name": "out",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "description": "Adapter: fetch literature-curated associations for the gene via the GWAS Catalog REST API v2 \u2014 the legacy endpoint the pack node uses is retired (HTTP 410)",
+      "title": "GWAS Catalog: Associations By Gene (v2 REST)",
+      "language": "python",
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 306
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "trait_in.value",
+      "to": "search.query"
+    },
+    {
+      "from": "search.result",
+      "to": "pick_gene.result"
+    },
+    {
+      "from": "search.success",
+      "to": "pick_gene.success"
+    },
+    {
+      "from": "pick_gene.gene_symbol",
+      "to": "by_gene_v2.gene_symbol"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

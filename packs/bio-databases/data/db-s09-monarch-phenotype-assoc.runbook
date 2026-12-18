@@ -1,0 +1,256 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a248b0a9cf6e53c8",
+  "name": "db-s09-monarch-phenotype-assoc",
+  "meta": {
+    "created": "2026-12-06T00:11:07.087Z",
+    "modified": "2026-12-06T00:11:07.087Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "id": "phenotype_in",
+      "ref": "sys:data:string",
+      "title": "phenotype_query",
+      "desc": "Phenotype/disease query for Monarch search",
+      "params": {
+        "value": "Marfan syndrome"
+      },
+      "kind": "tool",
+      "label": "phenotype_query",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "search",
+      "ref": "custom:node_f7d2ac7d",
+      "title": "Monarch \u2014 Search",
+      "desc": "Search Monarch for the phenotype entity",
+      "params": {
+        "code": "def monarch_search(query='', category='', max_results=10):\n    import json as _json\n    from app.routes.ai_chat_agent.bio_fetchers import execute_database_operation\n\n    kwargs = {}\n    kwargs[\"query\"] = query\n    kwargs[\"category\"] = category\n    kwargs[\"max_results\"] = int(max_results)\n\n    res = execute_database_operation(\"monarch\", \"search\", **kwargs)\n    result = {\n        \"success\": bool(res.get(\"success\")) if isinstance(res, dict) else False,\n        \"result\": res.get(\"result\", res) if isinstance(res, dict) else res,\n        \"error\": res.get(\"error\", \"\") if isinstance(res, dict) else \"unexpected result\",\n    }\n    print(_json.dumps(result, indent=2, default=str))\n    return result\n\n_kw = {k: globals()[k] for k in ('query', 'category', 'max_results') if k in globals()}\n_res = monarch_search(**_kw)\nglobals().update(_res if isinstance(_res, dict) else {'result': _res})\n",
+        "function_name": "monarch_search",
+        "category": "",
+        "max_results": 5
+      },
+      "kind": "script",
+      "label": "Monarch \u2014 Search",
+      "origin": "custom:node_f7d2ac7d",
+      "language": "python",
+      "in": [
+        {
+          "id": "query",
+          "name": "query",
+          "dtype": "string",
+          "description": "query parameter",
+          "role": "param"
+        },
+        {
+          "id": "category",
+          "name": "category",
+          "dtype": "string",
+          "description": "category parameter",
+          "role": "param"
+        },
+        {
+          "id": "max_results",
+          "name": "max_results",
+          "dtype": "int",
+          "description": "max_results parameter",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "bool",
+          "description": "Whether the query succeeded"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "Raw result payload from Monarch.search"
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "string",
+          "description": "Error message if the query failed"
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "id": "pick_entity",
+      "kind": "script",
+      "ref": "sys:script:python",
+      "label": "Pick Monarch Entity ID",
+      "params": {
+        "code": "def pick_entity(result=None, success=None):\n    import json\n    eid = None\n    r = result\n    if isinstance(r, dict):\n        for k in (\"id\", \"entity_id\", \"curie\", \"results\", \"items\"):\n            if k in r:\n                v = r[k]\n                if isinstance(v, str):\n                    eid = v\n                elif isinstance(v, list) and v:\n                    first = v[0]\n                    eid = first.get(\"id\") or first.get(\"curie\") if isinstance(first, dict) else first\n                break\n    elif isinstance(r, list) and r:\n        first = r[0]\n        eid = first.get(\"id\") or first.get(\"curie\") if isinstance(first, dict) else first\n    if not eid:\n        raise ValueError(f\"no entity id found in search result: {json.dumps(result, default=str)[:200]}\")\n    out = {\"entity_id\": eid, \"success\": bool(success)}\n    print(json.dumps(out, indent=2))\n    return out",
+        "function_name": "pick_entity"
+      },
+      "tags": [],
+      "tunables": [],
+      "env": {},
+      "in": [
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "",
+          "role": "data"
+        },
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "any",
+          "description": "",
+          "role": "data"
+        }
+      ],
+      "out": [
+        {
+          "id": "entity_id",
+          "name": "entity_id",
+          "dtype": "string",
+          "description": ""
+        },
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "out",
+          "name": "out",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "description": "Adapter: extract the first entity id from the Monarch search result payload",
+      "title": "Pick Monarch Entity ID",
+      "language": "python",
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 0
+      }
+    },
+    {
+      "id": "assoc",
+      "ref": "custom:node_9c896b18",
+      "title": "Monarch \u2014 Get Associations",
+      "desc": "Fetch phenotype associations for the resolved entity",
+      "params": {
+        "code": "def monarch_get_associations(entity_id='', category='', max_results=10):\n    import json as _json\n    from app.routes.ai_chat_agent.bio_fetchers import execute_database_operation\n\n    kwargs = {}\n    kwargs[\"entity_id\"] = entity_id\n    kwargs[\"category\"] = category\n    kwargs[\"max_results\"] = int(max_results)\n\n    res = execute_database_operation(\"monarch\", \"get_associations\", **kwargs)\n    result = {\n        \"success\": bool(res.get(\"success\")) if isinstance(res, dict) else False,\n        \"result\": res.get(\"result\", res) if isinstance(res, dict) else res,\n        \"error\": res.get(\"error\", \"\") if isinstance(res, dict) else \"unexpected result\",\n    }\n    print(_json.dumps(result, indent=2, default=str))\n    return result\n\n_kw = {k: globals()[k] for k in ('entity_id', 'category', 'max_results') if k in globals()}\n_res = monarch_get_associations(**_kw)\nglobals().update(_res if isinstance(_res, dict) else {'result': _res})\n",
+        "function_name": "monarch_get_associations",
+        "category": "",
+        "max_results": 10
+      },
+      "kind": "script",
+      "label": "Monarch \u2014 Get Associations",
+      "origin": "custom:node_9c896b18",
+      "language": "python",
+      "in": [
+        {
+          "id": "entity_id",
+          "name": "entity_id",
+          "dtype": "string",
+          "description": "entity_id parameter",
+          "role": "param"
+        },
+        {
+          "id": "category",
+          "name": "category",
+          "dtype": "string",
+          "description": "category parameter",
+          "role": "param"
+        },
+        {
+          "id": "max_results",
+          "name": "max_results",
+          "dtype": "int",
+          "description": "max_results parameter",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "bool",
+          "description": "Whether the query succeeded"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "Raw result payload from Monarch.get_associations"
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "string",
+          "description": "Error message if the query failed"
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 900,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "phenotype_in.value",
+      "to": "search.query"
+    },
+    {
+      "from": "search.result",
+      "to": "pick_entity.result"
+    },
+    {
+      "from": "search.success",
+      "to": "pick_entity.success"
+    },
+    {
+      "from": "pick_entity.entity_id",
+      "to": "assoc.entity_id"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

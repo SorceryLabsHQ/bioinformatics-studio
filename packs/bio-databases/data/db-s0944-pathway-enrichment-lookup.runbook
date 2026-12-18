@@ -1,0 +1,192 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_408ed501ef694345",
+  "name": "db-s0944-pathway-enrichment-lookup",
+  "meta": {
+    "created": "2026-12-06T01:58:25.000Z",
+    "modified": "2026-12-06T01:58:25.000Z",
+    "author": "",
+    "tags": [
+      "database",
+      "short"
+    ]
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "id": "in_a",
+      "ref": "sys:data:string",
+      "title": "input_a",
+      "desc": "Input: GO term search query",
+      "kind": "tool",
+      "label": "input_a",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "DNA binding"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "in_b",
+      "ref": "sys:data:string",
+      "title": "input_b",
+      "desc": "Input: gene symbol for GO annotations",
+      "kind": "tool",
+      "label": "input_b",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "TP53"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "lookup_a",
+      "ref": "custom:node_a927a351",
+      "kind": "script",
+      "title": "QuickGO \u2014 Search Terms",
+      "label": "QuickGO \u2014 Search Terms",
+      "origin": "custom:node_a927a351",
+      "language": "python",
+      "in": [
+        {
+          "id": "query",
+          "name": "query",
+          "dtype": "string",
+          "description": "Search query (e.g., \"apoptosis\")",
+          "role": "param"
+        },
+        {
+          "id": "limit",
+          "name": "limit",
+          "dtype": "int",
+          "description": "Max results",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "bool",
+          "description": "Whether the query succeeded"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "Raw result payload from QuickGO.search_terms"
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "string",
+          "description": "Error message if the query failed"
+        }
+      ],
+      "params": {
+        "code": "def quickgo_search_terms(query='', limit=10):\n    import json as _json\n    from app.routes.ai_chat_agent.bio_fetchers import execute_database_operation\n\n    kwargs = {}\n    kwargs[\"query\"] = query\n    kwargs[\"limit\"] = int(limit)\n\n    res = execute_database_operation(\"quickgo\", \"search_terms\", **kwargs)\n    result = {\n        \"success\": bool(res.get(\"success\")) if isinstance(res, dict) else False,\n        \"result\": res.get(\"result\", res) if isinstance(res, dict) else res,\n        \"error\": res.get(\"error\", \"\") if isinstance(res, dict) else \"unexpected result\",\n    }\n    print(_json.dumps(result, indent=2, default=str))\n    return result\n\n_kw = {k: globals()[k] for k in ('query', 'limit') if k in globals()}\n_res = quickgo_search_terms(**_kw)\nglobals().update(_res if isinstance(_res, dict) else {'result': _res})\n",
+        "function_name": "quickgo_search_terms",
+        "limit": 10
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      },
+      "desc": "QuickGO \u2014 Search Terms"
+    },
+    {
+      "id": "lookup_b",
+      "ref": "custom:node_b7681331",
+      "kind": "script",
+      "title": "QuickGO \u2014 Search Annotations",
+      "label": "QuickGO \u2014 Search Annotations",
+      "origin": "custom:node_b7681331",
+      "language": "python",
+      "in": [
+        {
+          "id": "gene_product",
+          "name": "gene_product",
+          "dtype": "string",
+          "description": "Gene symbol or UniProt accession",
+          "role": "param"
+        },
+        {
+          "id": "limit",
+          "name": "limit",
+          "dtype": "int",
+          "description": "Max results",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "bool",
+          "description": "Whether the query succeeded"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "Raw result payload from QuickGO.search_annotations"
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "string",
+          "description": "Error message if the query failed"
+        }
+      ],
+      "params": {
+        "code": "def quickgo_search_annotations(gene_product='', limit=10):\n    import json as _json\n    from app.routes.ai_chat_agent.bio_fetchers import execute_database_operation\n\n    kwargs = {}\n    kwargs[\"gene_product\"] = gene_product\n    kwargs[\"limit\"] = int(limit)\n\n    res = execute_database_operation(\"quickgo\", \"search_annotations\", **kwargs)\n    result = {\n        \"success\": bool(res.get(\"success\")) if isinstance(res, dict) else False,\n        \"result\": res.get(\"result\", res) if isinstance(res, dict) else res,\n        \"error\": res.get(\"error\", \"\") if isinstance(res, dict) else \"unexpected result\",\n    }\n    print(_json.dumps(result, indent=2, default=str))\n    return result\n\n_kw = {k: globals()[k] for k in ('gene_product', 'limit') if k in globals()}\n_res = quickgo_search_annotations(**_kw)\nglobals().update(_res if isinstance(_res, dict) else {'result': _res})\n",
+        "function_name": "quickgo_search_annotations",
+        "limit": 10
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 210
+      },
+      "desc": "QuickGO \u2014 Search Annotations"
+    }
+  ],
+  "edges": [
+    {
+      "from": "in_a.value",
+      "to": "lookup_a.query"
+    },
+    {
+      "from": "in_b.value",
+      "to": "lookup_b.gene_product"
+    }
+  ]
+}

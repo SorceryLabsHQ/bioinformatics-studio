@@ -1,0 +1,339 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a243ff36eb82a25e",
+  "name": "dk-m02-smina-rescore",
+  "meta": {
+    "created": "2026-12-05T02:18:48.939Z",
+    "modified": "2026-12-05T02:18:48.939Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Prepare N3 co-crystal pose SDF to PDBQT",
+      "id": "preplig",
+      "ref": "custom:node_0492f960",
+      "kind": "script",
+      "title": "Docking: Prepare Ligand",
+      "label": "Docking: Prepare Ligand",
+      "origin": "custom:node_0492f960",
+      "language": "bash",
+      "in": [
+        {
+          "id": "CONDA_ENV",
+          "name": "CONDA_ENV",
+          "dtype": "any",
+          "description": "docking-biostudio \u2014 conda environment name",
+          "role": "data"
+        },
+        {
+          "id": "INPUT_FILE",
+          "name": "INPUT_FILE",
+          "dtype": "file",
+          "description": "out/rdkit/ligand.sdf \u2014 3D ligand file (sdf/mol/mol2, or pdbqt to pass through)",
+          "role": "data"
+        },
+        {
+          "id": "OUTPUT_PDBQT",
+          "name": "OUTPUT_PDBQT",
+          "dtype": "any",
+          "description": "out/docking/ligand.pdbqt \u2014 output PDBQT path",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "ligand_pdbqt",
+          "name": "ligand_pdbqt",
+          "dtype": "any",
+          "description": "out/docking/ligand.pdbqt \u2014 prepared ligand, feed to Vina Docking"
+        }
+      ],
+      "params": {
+        "code": "#!/bin/bash\nset -euo pipefail\n\n# Input variables (will become input handles)\nCONDA_ENV=\"${CONDA_ENV:-docking-biostudio}\"\nINPUT_FILE=\"\"\nOUTPUT_PDBQT=\"out/docking/ligand.pdbqt\"\n\n# Activate conda environment\nif command -v conda &>/dev/null; then\n    set +u\n    eval \"$(conda shell.bash hook)\"\n    conda activate \"$CONDA_ENV\"\n    set -u\n    echo \"Activated conda env: $CONDA_ENV\"\nelse\n    echo \"Conda not found - running in current environment\"\nfi\n\nif [ ! -f \"$INPUT_FILE\" ]; then\n    echo \"ERROR: ligand file not found: $INPUT_FILE\" >&2\n    exit 1\nfi\nmkdir -p \"$(dirname \"$OUTPUT_PDBQT\")\"\n\next=\"${INPUT_FILE##*.}\"\nif [ \"$ext\" = \"pdbqt\" ]; then\n    cp \"$INPUT_FILE\" \"$OUTPUT_PDBQT\"\n    echo \"Input already PDBQT - copied to $OUTPUT_PDBQT\"\nelse\n    mk_prepare_ligand.py -i \"$INPUT_FILE\" -o \"$OUTPUT_PDBQT\"\nfi\n\nif [ ! -s \"$OUTPUT_PDBQT\" ]; then\n    echo \"ERROR: ligand PDBQT was not produced\" >&2\n    exit 1\nfi\necho \"__BASH_OUTPUT__ ligand_pdbqt=$(realpath \"$OUTPUT_PDBQT\")\"\n",
+        "function_name": "docking_prepare_ligand",
+        "CONDA_ENV": "docking-biostudio",
+        "OUTPUT_PDBQT": "${WORKSPACE}/data/docking-dataset/results/medium/dk-m02-smina-rescore/n3.pdbqt"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Vina score_only on the crystal pose, vinardo function",
+      "id": "score",
+      "ref": "custom:node_5ac7586e",
+      "kind": "script",
+      "title": "Vina: Score / Minimize Pose",
+      "label": "Vina: Score / Minimize Pose",
+      "origin": "custom:node_5ac7586e",
+      "language": "bash",
+      "in": [
+        {
+          "id": "CONDA_ENV",
+          "name": "CONDA_ENV",
+          "dtype": "any",
+          "description": "docking-biostudio \u2014 conda environment name",
+          "role": "data"
+        },
+        {
+          "id": "RECEPTOR_PDBQT",
+          "name": "RECEPTOR_PDBQT",
+          "dtype": "file",
+          "description": "out/docking/receptor.pdbqt \u2014 prepared rigid receptor",
+          "role": "data"
+        },
+        {
+          "id": "LIGAND_PDBQT",
+          "name": "LIGAND_PDBQT",
+          "dtype": "file",
+          "description": "out/docking/ligand.pdbqt \u2014 posed ligand to score/minimize",
+          "role": "data"
+        },
+        {
+          "id": "BOX_CONFIG",
+          "name": "BOX_CONFIG",
+          "dtype": "dict",
+          "description": "out/docking/box.txt \u2014 box config; overrides CENTER/SIZE",
+          "role": "data"
+        },
+        {
+          "id": "CENTER",
+          "name": "CENTER",
+          "dtype": "any",
+          "description": "[15.1, 54.0, 17.1] \u2014 box centre (used only when BOX_CONFIG is empty)",
+          "role": "data"
+        },
+        {
+          "id": "BOX_SIZE",
+          "name": "BOX_SIZE",
+          "dtype": "int",
+          "description": "[22, 22, 22] \u2014 box size in \u00c5 (used only when BOX_CONFIG is empty)",
+          "role": "param"
+        },
+        {
+          "id": "SCORING_FUNCTION",
+          "name": "SCORING_FUNCTION",
+          "dtype": "any",
+          "description": "vina \u2014 vina | vinardo",
+          "role": "data"
+        },
+        {
+          "id": "MODE",
+          "name": "MODE",
+          "dtype": "any",
+          "description": "score \u2014 score | minimize (minimize also writes the relaxed pose)",
+          "role": "data"
+        },
+        {
+          "id": "OUT_POSE_PDBQT",
+          "name": "OUT_POSE_PDBQT",
+          "dtype": "any",
+          "description": "out/docking/minimized.pdbqt \u2014 minimized pose output (minimize mode only)",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "score",
+          "name": "score",
+          "dtype": "float",
+          "description": "-9.18 \u2014 affinity of the given/minimized pose, kcal/mol"
+        },
+        {
+          "id": "pose_pdbqt",
+          "name": "pose_pdbqt",
+          "dtype": "any",
+          "description": "out/docking/minimized.pdbqt \u2014 relaxed pose (minimize mode; empty in score mode)"
+        }
+      ],
+      "params": {
+        "code": "#!/bin/bash\nset -euo pipefail\n\n# Input variables (will become input handles)\nCONDA_ENV=\"${CONDA_ENV:-docking-biostudio}\"\nRECEPTOR_PDBQT=\"\"\nLIGAND_PDBQT=\"\"\nBOX_CONFIG=\"\"\nCENTER=\"\"\nBOX_SIZE=\"\"\nSCORING_FUNCTION=\"vina\"\nMODE=\"score\"\nOUT_POSE_PDBQT=\"out/docking/minimized.pdbqt\"\n\n# Activate conda environment\nif command -v conda &>/dev/null; then\n    set +u\n    eval \"$(conda shell.bash hook)\"\n    conda activate \"$CONDA_ENV\"\n    set -u\n    echo \"Activated conda env: $CONDA_ENV\"\nelse\n    echo \"Conda not found - running in current environment\"\nfi\n\nfor f in \"$RECEPTOR_PDBQT\" \"$LIGAND_PDBQT\"; do\n    if [ ! -f \"$f\" ]; then\n        echo \"ERROR: file not found: $f\" >&2\n        exit 1\n    fi\ndone\n\nCX=\"\"; CY=\"\"; CZ=\"\"; SX=\"\"; SY=\"\"; SZ=\"\"\nif [ -n \"$BOX_CONFIG\" ] && [ -f \"$BOX_CONFIG\" ]; then\n    CX=$(awk -F= '/center_x/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    CY=$(awk -F= '/center_y/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    CZ=$(awk -F= '/center_z/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    SX=$(awk -F= '/size_x/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    SY=$(awk -F= '/size_y/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    SZ=$(awk -F= '/size_z/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\nelif [ -n \"$CENTER\" ] && [ -n \"$BOX_SIZE\" ]; then\n    CSTR=$(echo \"$CENTER\" | tr -d '[]() ')\n    SSTR=$(echo \"$BOX_SIZE\" | tr -d '[]() ')\n    CX=$(echo \"$CSTR\" | cut -d, -f1); CY=$(echo \"$CSTR\" | cut -d, -f2); CZ=$(echo \"$CSTR\" | cut -d, -f3)\n    SX=$(echo \"$SSTR\" | cut -d, -f1); SY=$(echo \"$SSTR\" | cut -d, -f2); SZ=$(echo \"$SSTR\" | cut -d, -f3)\nfi\nif [ -z \"${CX:-}\" ] || [ -z \"${SX:-}\" ]; then\n    echo \"ERROR: no search box - provide BOX_CONFIG or CENTER + SIZE\" >&2\n    exit 1\nfi\n\nSCORE=\"\"; OUTPOSE=\"\"\nif [ \"$MODE\" = \"minimize\" ]; then\n    mkdir -p \"$(dirname \"$OUT_POSE_PDBQT\")\"\n    # Python API: optimize() relaxes the pose and write_poses() saves it\n    # (the CLI --local_only reports the score but does not write a pose file).\n    SCORE=$(python3 - \"$RECEPTOR_PDBQT\" \"$LIGAND_PDBQT\" \"$CX\" \"$CY\" \"$CZ\" \"$SX\" \"$SY\" \"$SZ\" \"$SCORING_FUNCTION\" \"$OUT_POSE_PDBQT\" <<'PYEOF'\nimport sys\nfrom vina import Vina\nrec, lig = sys.argv[1], sys.argv[2]\ncx, cy, cz, sx, sy, sz = map(float, sys.argv[3:9])\nsf, outp = sys.argv[9], sys.argv[10]\nv = Vina(sf_name=sf, verbosity=0)\nv.set_receptor(rec)\nv.set_ligand_from_file(lig)\nv.compute_vina_maps(center=[cx, cy, cz], box_size=[sx, sy, sz])\ntry:\n    e = v.optimize()\nexcept Exception:\n    v.randomize()\n    e = v.optimize()\n    print(\"WARNING: input pose was outside the box - randomized then minimized\", file=sys.stderr)\nv.write_poses(outp, n_poses=1, overwrite=True)\ne = e[0] if hasattr(e, \"__len__\") else e\nprint(\"%.3f\" % float(e))\nPYEOF\n)\n    [ -f \"$OUT_POSE_PDBQT\" ] && OUTPOSE=\"$(realpath \"$OUT_POSE_PDBQT\")\"\nelse\n    VINAARGS=(--receptor \"$RECEPTOR_PDBQT\" --ligand \"$LIGAND_PDBQT\"\n              --center_x \"$CX\" --center_y \"$CY\" --center_z \"$CZ\"\n              --size_x \"$SX\" --size_y \"$SY\" --size_z \"$SZ\"\n              --scoring \"$SCORING_FUNCTION\" --score_only)\n    echo \"Running: vina ${VINAARGS[*]}\"\n    set +e\n    OUT=$(vina \"${VINAARGS[@]}\" 2>&1)\n    set -e\n    echo \"$OUT\"\n    SCORE=$(echo \"$OUT\" | awk '/Estimated Free Energy of Binding/{for(i=1;i<=NF;i++) if ($i ~ /^-?[0-9]+\\.[0-9]+$/) {print $i; exit}}')\nfi\n\nif [ -z \"$SCORE\" ]; then\n    echo \"ERROR: could not parse a score from Vina output\" >&2\n    exit 1\nfi\necho \"__BASH_OUTPUT__ score=$SCORE\"\necho \"__BASH_OUTPUT__ pose_pdbqt=$OUTPOSE\"\n",
+        "function_name": "vina_score_minimize_pose",
+        "CONDA_ENV": "docking-biostudio",
+        "BOX_SIZE": [
+          18,
+          18,
+          18
+        ],
+        "OUT_POSE_PDBQT": "${WORKSPACE}/data/docking-dataset/results/medium/dk-m02-smina-rescore/n3_scored.pdbqt"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "id": "in_preplig_INPUT_FILE",
+      "ref": "sys:data:string",
+      "title": "n3_cocrystal.sdf",
+      "desc": "Input INPUT_FILE for preplig",
+      "kind": "tool",
+      "label": "n3_cocrystal.sdf",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "${WORKSPACE}/data/docking-dataset/inputs/ligands/n3_cocrystal.sdf"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 410
+      }
+    },
+    {
+      "id": "in_score_RECEPTOR_PDBQT",
+      "ref": "sys:data:string",
+      "title": "6lu7_protein.pdbqt",
+      "desc": "Input RECEPTOR_PDBQT for score",
+      "kind": "tool",
+      "label": "6lu7_protein.pdbqt",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "${WORKSPACE}/data/docking-dataset/inputs/receptors/6lu7_protein.pdbqt"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 548
+      }
+    },
+    {
+      "id": "in_score_CENTER",
+      "ref": "sys:data:list",
+      "title": "score CENTER",
+      "desc": "Input CENTER for score",
+      "kind": "tool",
+      "label": "score CENTER",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "list"
+        }
+      ],
+      "params": {
+        "value": [
+          -11.751,
+          14.739,
+          65.402
+        ]
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 686
+      }
+    },
+    {
+      "id": "in_score_SCORING_FUNCTION",
+      "ref": "sys:data:string",
+      "title": "score SCORING_FUNCTION",
+      "desc": "Input SCORING_FUNCTION for score",
+      "kind": "tool",
+      "label": "score SCORING_FUNCTION",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "vinardo"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 824
+      }
+    },
+    {
+      "id": "in_score_MODE",
+      "ref": "sys:data:string",
+      "title": "score MODE",
+      "desc": "Input MODE for score",
+      "kind": "tool",
+      "label": "score MODE",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "score"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 962
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "preplig.ligand_pdbqt",
+      "to": "score.LIGAND_PDBQT"
+    },
+    {
+      "from": "in_preplig_INPUT_FILE.value",
+      "to": "preplig.INPUT_FILE"
+    },
+    {
+      "from": "in_score_RECEPTOR_PDBQT.value",
+      "to": "score.RECEPTOR_PDBQT"
+    },
+    {
+      "from": "in_score_CENTER.value",
+      "to": "score.CENTER"
+    },
+    {
+      "from": "in_score_SCORING_FUNCTION.value",
+      "to": "score.SCORING_FUNCTION"
+    },
+    {
+      "from": "in_score_MODE.value",
+      "to": "score.MODE"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

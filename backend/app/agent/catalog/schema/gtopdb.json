@@ -1,0 +1,1 @@
+{"base_url": "https://www.guidetopharmacology.org/services", "endpoints": [], "note": "IUPHAR/BPS Guide to Pharmacology services API now returns 401 (auth-walled) — not callable. Report unavailable; ligand/target questions route to chembl/uniprot instead."}

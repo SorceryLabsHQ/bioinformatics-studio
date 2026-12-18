@@ -1,0 +1,214 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a243fd90eca960a6",
+  "name": "dk-s01-receptor-fetch",
+  "meta": {
+    "created": "2026-12-05T02:17:00.908Z",
+    "modified": "2026-12-05T02:17:00.908Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "id": "fetch",
+      "ref": "custom:node_87a419b6",
+      "desc": "Fetch SARS-CoV-2 Mpro 6LU7 from RCSB as PDB, waters stripped",
+      "kind": "script",
+      "title": "PDB: Fetch Structure by ID",
+      "label": "PDB: Fetch Structure by ID",
+      "origin": "custom:node_87a419b6",
+      "language": "python",
+      "in": [
+        {
+          "id": "pdb_id",
+          "name": "pdb_id",
+          "dtype": "string",
+          "description": "1iep \u2014 4-letter RCSB PDB identifier",
+          "role": "param"
+        },
+        {
+          "id": "output_dir",
+          "name": "output_dir",
+          "dtype": "string",
+          "description": "data/receptors \u2014 directory to download into",
+          "role": "sink"
+        },
+        {
+          "id": "file_format",
+          "name": "file_format",
+          "dtype": "string",
+          "description": "pdb \u2014 pdb | cif (mmCIF)",
+          "role": "param"
+        },
+        {
+          "id": "remove_water",
+          "name": "remove_water",
+          "dtype": "bool",
+          "description": "true \u2014 strip HOH/WAT waters (PDB format only); crystal ligands/ions are kept",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "structure_file",
+          "name": "structure_file",
+          "dtype": "file",
+          "description": "data/receptors/1iep.pdb \u2014 downloaded structure file"
+        },
+        {
+          "id": "pdb_id",
+          "name": "pdb_id",
+          "dtype": "string",
+          "description": "1IEP \u2014 normalized PDB identifier"
+        },
+        {
+          "id": "ngl_structure",
+          "name": "ngl_structure",
+          "dtype": "dict",
+          "description": "{\"file_path\": \".../1iep.pdb\", \"file_type\": \"pdb\", \"representation\": \"cartoon\"} \u2014 connect directly to NGL Viewer 'structures' input"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def fetch_pdb(pdb_id=\"1iep\", output_dir=\"data/receptors\", file_format=\"pdb\", remove_water=False):\n    import os, json, urllib.request\n\n    pid = str(pdb_id).strip().upper()\n    fmt = str(file_format).strip().lower()\n    if not pid:\n        raise ValueError(\"pdb_id is required, e.g. '1iep'\")\n    if fmt not in (\"pdb\", \"cif\"):\n        raise ValueError(\"file_format must be 'pdb' or 'cif'\")\n\n    os.makedirs(output_dir, exist_ok=True)\n    out_path = os.path.abspath(os.path.join(output_dir, pid.lower() + \".\" + fmt))\n    url = \"https://files.rcsb.org/download/%s.%s\" % (pid, fmt)\n    print(\"Downloading %s -> %s\" % (url, out_path))\n    try:\n        urllib.request.urlretrieve(url, out_path)\n    except Exception as e:\n        raise RuntimeError(\"Download failed for PDB '%s': %s\" % (pid, e))\n    if not os.path.getsize(out_path):\n        try:\n            os.remove(out_path)\n        except OSError:\n            pass\n        raise RuntimeError(\"Downloaded file is empty - check the PDB ID\")\n\n    if remove_water and fmt == \"pdb\":\n        kept = [l for l in open(out_path)\n                if not (l.startswith(\"HETATM\") and l[17:20].strip() in (\"HOH\", \"WAT\"))]\n        with open(out_path, \"w\") as fh:\n            fh.writelines(kept)\n        print(\"Removed water molecules (HOH/WAT)\")\n\n    result = {\n        \"structure_file\": out_path,\n        \"pdb_id\": pid,\n        \"ngl_structure\": {\n            \"file_path\": out_path,\n            \"file_type\": fmt,\n            \"representation\": \"cartoon\",\n            \"name\": pid,\n        },\n    }\n    print(json.dumps(result, indent=2, default=str))\n    return result\n",
+        "function_name": "fetch_pdb",
+        "file_format": "pdb",
+        "remove_water": true,
+        "output_dir": "${WORKSPACE}/data/docking-dataset/results/short/dk-s01-receptor-fetch"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "pdb_id_in",
+      "ref": "sys:data:string",
+      "title": "PDB ID",
+      "desc": "RCSB identifier of the receptor structure to fetch",
+      "params": {
+        "value": "6LU7"
+      },
+      "kind": "tool",
+      "label": "PDB ID",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 280
+      }
+    },
+    {
+      "desc": "Structure spec fed by the fetched receptor file",
+      "id": "struct_spec",
+      "ref": "sys:data:structure",
+      "title": "Receptor Structure",
+      "params": {
+        "value": "",
+        "file_path": "",
+        "pdb_id": "",
+        "file_type": "pdb",
+        "representation": "cartoon",
+        "color_scheme": "default",
+        "role": "auto",
+        "smiles": "",
+        "ligand_resname": ""
+      },
+      "kind": "tool",
+      "label": "Receptor Structure",
+      "language": "",
+      "in": [
+        {
+          "id": "file_path",
+          "dtype": "file"
+        }
+      ],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "structure"
+        }
+      ],
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 482
+      }
+    },
+    {
+      "desc": "Interactive 3D view of the fetched receptor",
+      "id": "viewer",
+      "ref": "sys:view:ngl",
+      "title": "NGL Viewer",
+      "kind": "tool",
+      "label": "NGL Viewer",
+      "language": "",
+      "in": [
+        {
+          "id": "structures",
+          "dtype": "structure",
+          "multi": true
+        }
+      ],
+      "out": [
+        {
+          "id": "scene",
+          "dtype": "dict"
+        }
+      ],
+      "params": {
+        "interactions": "auto",
+        "ligand_resname": "",
+        "smiles": ""
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 482
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "pdb_id_in.value",
+      "to": "fetch.pdb_id"
+    },
+    {
+      "from": "fetch.structure_file",
+      "to": "struct_spec.file_path"
+    },
+    {
+      "from": "struct_spec.value",
+      "to": "viewer.structures"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

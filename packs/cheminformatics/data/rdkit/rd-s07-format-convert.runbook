@@ -1,0 +1,144 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a243eeaec545768f",
+  "name": "rd-s07-format-convert",
+  "meta": {
+    "created": "2026-12-05T02:00:45.509Z",
+    "modified": "2026-12-05T02:00:45.509Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Caffeine SMILES for format conversion",
+      "id": "in_smiles",
+      "ref": "sys:data:string",
+      "title": "caffeine_smiles",
+      "kind": "tool",
+      "label": "caffeine_smiles",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "CN1C=NC2=C1C(=O)N(C)C(=O)N2C"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Convert caffeine SMILES to InChI and InChIKey",
+      "id": "conv",
+      "ref": "custom:node_4f140115",
+      "title": "Convert Molecule Format",
+      "kind": "script",
+      "label": "Convert Molecule Format",
+      "origin": "custom:node_4f140115",
+      "language": "python",
+      "in": [
+        {
+          "id": "molecule",
+          "name": "molecule",
+          "dtype": "string",
+          "description": "Molecule text: SMILES, InChI, mol block or SMARTS",
+          "role": "param"
+        },
+        {
+          "id": "input_format",
+          "name": "input_format",
+          "dtype": "string",
+          "description": "Input format: auto | smiles | inchi | molblock | smarts (auto-detected by default)",
+          "role": "param"
+        },
+        {
+          "id": "isomeric_smiles",
+          "name": "isomeric_smiles",
+          "dtype": "bool",
+          "description": "Keep stereochemistry in the output SMILES",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "Canonical SMILES"
+        },
+        {
+          "id": "molblock",
+          "name": "molblock",
+          "dtype": "string",
+          "description": "MDL mol block (V2000)"
+        },
+        {
+          "id": "inchi",
+          "name": "inchi",
+          "dtype": "string",
+          "description": "InChI identifier"
+        },
+        {
+          "id": "inchikey",
+          "name": "inchikey",
+          "dtype": "string",
+          "description": "InChIKey identifier"
+        },
+        {
+          "id": "smarts",
+          "name": "smarts",
+          "dtype": "string",
+          "description": "SMARTS pattern of the molecule"
+        },
+        {
+          "id": "detected_format",
+          "name": "detected_format",
+          "dtype": "string",
+          "description": "Format that was detected/used for parsing"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def convert_molecule_format(molecule=\"\", input_format=\"auto\", isomeric_smiles=True):\n    from rdkit import Chem\n\n    text = (molecule or \"\").strip()\n    fmt = (input_format or \"auto\").lower()\n    if fmt == \"auto\":\n        if text.startswith(\"InChI=\"):\n            fmt = \"inchi\"\n        elif \"V2000\" in text or \"V3000\" in text or \"M  END\" in text:\n            fmt = \"molblock\"\n        else:\n            fmt = \"smiles\"\n\n    if fmt == \"smiles\":\n        mol = Chem.MolFromSmiles(text)\n    elif fmt == \"inchi\":\n        mol = Chem.MolFromInchi(text)\n    elif fmt in (\"molblock\", \"mol\", \"sdf\", \"sdfile\"):\n        mol = Chem.MolFromMolBlock(text)\n    elif fmt == \"smarts\":\n        mol = Chem.MolFromSmarts(text)\n    else:\n        raise ValueError(f\"Unsupported input_format: {input_format}\")\n\n    if mol is None:\n        raise ValueError(f\"Could not parse molecule as {fmt}\")\n\n    try:\n        inchi = Chem.MolToInchi(mol)\n        inchikey = Chem.MolToInchiKey(mol)\n    except Exception:\n        inchi = \"\"\n        inchikey = \"\"\n\n    result = {\n        \"smiles\": Chem.MolToSmiles(mol, isomericSmiles=isomeric_smiles),\n        \"molblock\": Chem.MolToMolBlock(mol),\n        \"inchi\": inchi,\n        \"inchikey\": inchikey,\n        \"smarts\": Chem.MolToSmarts(mol),\n        \"detected_format\": fmt,\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "convert_molecule_format",
+        "input_format": "smiles"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "in_smiles.value",
+      "to": "conv.molecule"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

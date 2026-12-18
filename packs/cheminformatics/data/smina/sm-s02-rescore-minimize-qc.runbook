@@ -1,0 +1,611 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a24416335efdb6dd",
+  "name": "sm-s02-rescore-minimize-qc",
+  "meta": {
+    "created": "2026-12-05T02:43:55.358Z",
+    "modified": "2026-12-05T02:43:55.358Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Prepared Mpro receptor PDBQT shared by smina nodes",
+      "id": "in_rec",
+      "ref": "sys:data:string",
+      "title": "Receptor: 6lu7 protein PDBQT",
+      "kind": "tool",
+      "label": "Receptor: 6lu7 protein PDBQT",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "${WORKSPACE}/data/docking-dataset/inputs/receptors/6lu7_protein.pdbqt"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Aspirin PDBQT for rescore + minimize branch",
+      "id": "in_lig_asp",
+      "ref": "sys:data:string",
+      "title": "Ligand A: aspirin PDBQT",
+      "kind": "tool",
+      "label": "Ligand A: aspirin PDBQT",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "${WORKSPACE}/data/docking-dataset/inputs/ligands/pdbqt_focus/aspirin.pdbqt"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 138
+      }
+    },
+    {
+      "desc": "Caffeine PDBQT for second rescore branch",
+      "id": "in_lig_caf",
+      "ref": "sys:data:string",
+      "title": "Ligand B: caffeine PDBQT",
+      "kind": "tool",
+      "label": "Ligand B: caffeine PDBQT",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "${WORKSPACE}/data/docking-dataset/inputs/ligands/pdbqt_focus/caffeine.pdbqt"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 276
+      }
+    },
+    {
+      "desc": "Score_only rescore of aspirin vs 6lu7",
+      "id": "rescore_asp",
+      "ref": "custom:node_sm0001",
+      "title": "Smina: Rescore (aspirin)",
+      "kind": "script",
+      "label": "Smina: Rescore (aspirin)",
+      "origin": "custom:node_sm0001",
+      "language": "python",
+      "in": [
+        {
+          "id": "receptor_file",
+          "name": "receptor_file",
+          "dtype": "file",
+          "description": "receptor structure readable by OpenBabel; PDB is auto-typed with hydrogens/charges",
+          "role": "data"
+        },
+        {
+          "id": "ligand_file",
+          "name": "ligand_file",
+          "dtype": "file",
+          "description": "ligand pose SDF/MOL2/PDBQT",
+          "role": "data"
+        },
+        {
+          "id": "scoring",
+          "name": "scoring",
+          "dtype": "string",
+          "description": "built-in scoring function name",
+          "role": "param"
+        },
+        {
+          "id": "cpu",
+          "name": "cpu",
+          "dtype": "int",
+          "description": "CPU workers",
+          "role": "param"
+        },
+        {
+          "id": "seed",
+          "name": "seed",
+          "dtype": "int",
+          "description": "random seed",
+          "role": "param"
+        },
+        {
+          "id": "out_csv",
+          "name": "out_csv",
+          "dtype": "file",
+          "description": "parsed score CSV destination",
+          "role": "sink"
+        },
+        {
+          "id": "out_log",
+          "name": "out_log",
+          "dtype": "string",
+          "description": "smina log destination",
+          "role": "sink"
+        },
+        {
+          "id": "out_summary",
+          "name": "out_summary",
+          "dtype": "file",
+          "description": "score summary JSON destination",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "rescore_csv",
+          "name": "rescore_csv",
+          "dtype": "float",
+          "description": "parsed per-ligand rescoring table"
+        },
+        {
+          "id": "log_file",
+          "name": "log_file",
+          "dtype": "file",
+          "description": "captured smina log"
+        },
+        {
+          "id": "summary_json",
+          "name": "summary_json",
+          "dtype": "file",
+          "description": "aggregate score summary"
+        },
+        {
+          "id": "n_ligands",
+          "name": "n_ligands",
+          "dtype": "int",
+          "description": "number of scored ligands"
+        },
+        {
+          "id": "best_affinity_kcal_mol",
+          "name": "best_affinity_kcal_mol",
+          "dtype": "float",
+          "description": "most favorable smina score in kcal/mol"
+        }
+      ],
+      "params": {
+        "code": "def smina_rescore(receptor_file='', ligand_file='', scoring='vinardo', cpu=1, seed=0, out_csv='smina_rescore.csv', out_log='smina_rescore.log', out_summary='smina_rescore_summary.json'):\n    \"\"\"Score one or more ligand poses against a receptor with smina --score_only and parse affinity terms from its log.\"\"\"\n    import os, re, csv, json, shutil, subprocess\n    if not receptor_file or not os.path.isfile(receptor_file):\n        raise ValueError('receptor_file is required and must exist; smina accepts receptor formats readable by OpenBabel, including PDB/PDBQT: '+str(receptor_file))\n    if not ligand_file or not os.path.isfile(ligand_file):\n        raise ValueError('ligand_file is required and must be an existing SDF/MOL2/PDBQT ligand file: '+str(ligand_file))\n    scoring=str(scoring or 'vinardo').strip()\n    allowed={'vina','default','vinardo','ad4_scoring','dkoes_scoring','dkoes_scoring_old','dkoes_fast'}\n    if scoring not in allowed:\n        raise ValueError('scoring must be one of: '+', '.join(sorted(allowed)))\n    cpu=int(cpu); seed=int(seed)\n    if cpu < 1: raise ValueError('cpu must be at least 1')\n    exe=shutil.which('smina')\n    if not exe: raise RuntimeError('smina executable is not on PATH; run the smina install.sh installer')\n    work=os.environ.get('SORCERY_WORK_DIR','.')\n    csv_path=out_csv if os.path.isabs(str(out_csv)) else os.path.join(work,out_csv)\n    log_path=out_log if os.path.isabs(str(out_log)) else os.path.join(work,out_log)\n    summary_path=out_summary if os.path.isabs(str(out_summary)) else os.path.join(work,out_summary)\n    for p in (csv_path,log_path,summary_path): os.makedirs(os.path.dirname(p) or '.',exist_ok=True)\n    cmd=[exe,'-r',receptor_file,'-l',ligand_file,'--score_only','--scoring',scoring,'--cpu',str(cpu),'--seed',str(seed),'--log',log_path]\n    if 'progress' in globals(): progress(25,'running smina score_only')\n    try:\n        proc=subprocess.run(cmd,check=True,capture_output=True,text=True)\n    except subprocess.CalledProcessError as exc:\n        tail=((exc.stderr or '')+'\\n'+(exc.stdout or ''))[-2500:]\n        raise RuntimeError('smina score_only failed with exit '+str(exc.returncode)+': '+tail)\n    text=(proc.stdout or '')+'\\n'+(proc.stderr or '')+'\\n'\n    if os.path.isfile(log_path): text += open(log_path).read()\n    aff=[float(x) for x in re.findall(r'Affinity:\\s*([-+]?\\d+(?:\\.\\d+)?)',text)]\n    intra=[float(x) for x in re.findall(r'Intramolecular energy:\\s*([-+]?\\d+(?:\\.\\d+)?)',text)]\n    if not aff: raise RuntimeError('smina exited zero but no \"Affinity:\" lines were found in stdout/log; treating this as a failed rescore')\n    rows=[]\n    for i,e in enumerate(aff,1): rows.append({'ligand_index':i,'affinity_kcal_mol':e,'intramolecular_energy':intra[i-1] if i-1 < len(intra) else '', 'scoring':scoring,'receptor_file':receptor_file,'ligand_file':ligand_file})\n    with open(csv_path,'w',newline='') as fh:\n        w=csv.DictWriter(fh,fieldnames=list(rows[0].keys())); w.writeheader(); w.writerows(rows)\n    summary={'n_ligands':len(rows),'scoring':scoring,'best_affinity_kcal_mol':min(aff),'mean_affinity_kcal_mol':sum(aff)/len(aff),'warning':'smina score is a docking scoring-function value, not a measured binding affinity'}\n    with open(summary_path,'w') as fh: json.dump(summary,fh,indent=2)\n    if 'display' in globals(): display({'n_ligands':len(rows),'best_affinity_kcal_mol':summary['best_affinity_kcal_mol']})\n    if 'progress' in globals(): progress(100,'smina rescore complete')\n    return {'rescore_csv':csv_path,'log_file':log_path,'summary_json':summary_path,'n_ligands':len(rows),'best_affinity_kcal_mol':float(summary['best_affinity_kcal_mol'])}\n",
+        "function_name": "smina_rescore",
+        "scoring": "vina",
+        "cpu": 4,
+        "seed": 42,
+        "out_csv": "${WORKSPACE}/data/smina-dataset/outputs/sm-s02/aspirin_rescore.csv",
+        "out_summary": "${WORKSPACE}/data/smina-dataset/outputs/sm-s02/aspirin_summary.json",
+        "out_log": "${WORKSPACE}/data/smina-dataset/outputs/sm-s02/aspirin.log"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      },
+      "env": {
+        "python_env": "conda:smina-biostudio",
+        "python": "/opt/anaconda3/envs/smina-biostudio/bin/python"
+      }
+    },
+    {
+      "desc": "Score_only rescore of caffeine vs 6lu7",
+      "id": "rescore_caf",
+      "ref": "custom:node_sm0001",
+      "title": "Smina: Rescore (caffeine)",
+      "kind": "script",
+      "label": "Smina: Rescore (caffeine)",
+      "origin": "custom:node_sm0001",
+      "language": "python",
+      "in": [
+        {
+          "id": "receptor_file",
+          "name": "receptor_file",
+          "dtype": "file",
+          "description": "receptor structure readable by OpenBabel; PDB is auto-typed with hydrogens/charges",
+          "role": "data"
+        },
+        {
+          "id": "ligand_file",
+          "name": "ligand_file",
+          "dtype": "file",
+          "description": "ligand pose SDF/MOL2/PDBQT",
+          "role": "data"
+        },
+        {
+          "id": "scoring",
+          "name": "scoring",
+          "dtype": "string",
+          "description": "built-in scoring function name",
+          "role": "param"
+        },
+        {
+          "id": "cpu",
+          "name": "cpu",
+          "dtype": "int",
+          "description": "CPU workers",
+          "role": "param"
+        },
+        {
+          "id": "seed",
+          "name": "seed",
+          "dtype": "int",
+          "description": "random seed",
+          "role": "param"
+        },
+        {
+          "id": "out_csv",
+          "name": "out_csv",
+          "dtype": "file",
+          "description": "parsed score CSV destination",
+          "role": "sink"
+        },
+        {
+          "id": "out_log",
+          "name": "out_log",
+          "dtype": "string",
+          "description": "smina log destination",
+          "role": "sink"
+        },
+        {
+          "id": "out_summary",
+          "name": "out_summary",
+          "dtype": "file",
+          "description": "score summary JSON destination",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "rescore_csv",
+          "name": "rescore_csv",
+          "dtype": "float",
+          "description": "parsed per-ligand rescoring table"
+        },
+        {
+          "id": "log_file",
+          "name": "log_file",
+          "dtype": "file",
+          "description": "captured smina log"
+        },
+        {
+          "id": "summary_json",
+          "name": "summary_json",
+          "dtype": "file",
+          "description": "aggregate score summary"
+        },
+        {
+          "id": "n_ligands",
+          "name": "n_ligands",
+          "dtype": "int",
+          "description": "number of scored ligands"
+        },
+        {
+          "id": "best_affinity_kcal_mol",
+          "name": "best_affinity_kcal_mol",
+          "dtype": "float",
+          "description": "most favorable smina score in kcal/mol"
+        }
+      ],
+      "params": {
+        "code": "def smina_rescore(receptor_file='', ligand_file='', scoring='vinardo', cpu=1, seed=0, out_csv='smina_rescore.csv', out_log='smina_rescore.log', out_summary='smina_rescore_summary.json'):\n    \"\"\"Score one or more ligand poses against a receptor with smina --score_only and parse affinity terms from its log.\"\"\"\n    import os, re, csv, json, shutil, subprocess\n    if not receptor_file or not os.path.isfile(receptor_file):\n        raise ValueError('receptor_file is required and must exist; smina accepts receptor formats readable by OpenBabel, including PDB/PDBQT: '+str(receptor_file))\n    if not ligand_file or not os.path.isfile(ligand_file):\n        raise ValueError('ligand_file is required and must be an existing SDF/MOL2/PDBQT ligand file: '+str(ligand_file))\n    scoring=str(scoring or 'vinardo').strip()\n    allowed={'vina','default','vinardo','ad4_scoring','dkoes_scoring','dkoes_scoring_old','dkoes_fast'}\n    if scoring not in allowed:\n        raise ValueError('scoring must be one of: '+', '.join(sorted(allowed)))\n    cpu=int(cpu); seed=int(seed)\n    if cpu < 1: raise ValueError('cpu must be at least 1')\n    exe=shutil.which('smina')\n    if not exe: raise RuntimeError('smina executable is not on PATH; run the smina install.sh installer')\n    work=os.environ.get('SORCERY_WORK_DIR','.')\n    csv_path=out_csv if os.path.isabs(str(out_csv)) else os.path.join(work,out_csv)\n    log_path=out_log if os.path.isabs(str(out_log)) else os.path.join(work,out_log)\n    summary_path=out_summary if os.path.isabs(str(out_summary)) else os.path.join(work,out_summary)\n    for p in (csv_path,log_path,summary_path): os.makedirs(os.path.dirname(p) or '.',exist_ok=True)\n    cmd=[exe,'-r',receptor_file,'-l',ligand_file,'--score_only','--scoring',scoring,'--cpu',str(cpu),'--seed',str(seed),'--log',log_path]\n    if 'progress' in globals(): progress(25,'running smina score_only')\n    try:\n        proc=subprocess.run(cmd,check=True,capture_output=True,text=True)\n    except subprocess.CalledProcessError as exc:\n        tail=((exc.stderr or '')+'\\n'+(exc.stdout or ''))[-2500:]\n        raise RuntimeError('smina score_only failed with exit '+str(exc.returncode)+': '+tail)\n    text=(proc.stdout or '')+'\\n'+(proc.stderr or '')+'\\n'\n    if os.path.isfile(log_path): text += open(log_path).read()\n    aff=[float(x) for x in re.findall(r'Affinity:\\s*([-+]?\\d+(?:\\.\\d+)?)',text)]\n    intra=[float(x) for x in re.findall(r'Intramolecular energy:\\s*([-+]?\\d+(?:\\.\\d+)?)',text)]\n    if not aff: raise RuntimeError('smina exited zero but no \"Affinity:\" lines were found in stdout/log; treating this as a failed rescore')\n    rows=[]\n    for i,e in enumerate(aff,1): rows.append({'ligand_index':i,'affinity_kcal_mol':e,'intramolecular_energy':intra[i-1] if i-1 < len(intra) else '', 'scoring':scoring,'receptor_file':receptor_file,'ligand_file':ligand_file})\n    with open(csv_path,'w',newline='') as fh:\n        w=csv.DictWriter(fh,fieldnames=list(rows[0].keys())); w.writeheader(); w.writerows(rows)\n    summary={'n_ligands':len(rows),'scoring':scoring,'best_affinity_kcal_mol':min(aff),'mean_affinity_kcal_mol':sum(aff)/len(aff),'warning':'smina score is a docking scoring-function value, not a measured binding affinity'}\n    with open(summary_path,'w') as fh: json.dump(summary,fh,indent=2)\n    if 'display' in globals(): display({'n_ligands':len(rows),'best_affinity_kcal_mol':summary['best_affinity_kcal_mol']})\n    if 'progress' in globals(): progress(100,'smina rescore complete')\n    return {'rescore_csv':csv_path,'log_file':log_path,'summary_json':summary_path,'n_ligands':len(rows),'best_affinity_kcal_mol':float(summary['best_affinity_kcal_mol'])}\n",
+        "function_name": "smina_rescore",
+        "scoring": "vina",
+        "cpu": 4,
+        "seed": 42,
+        "out_csv": "${WORKSPACE}/data/smina-dataset/outputs/sm-s02/caffeine_rescore.csv",
+        "out_summary": "${WORKSPACE}/data/smina-dataset/outputs/sm-s02/caffeine_summary.json",
+        "out_log": "${WORKSPACE}/data/smina-dataset/outputs/sm-s02/caffeine.log"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 666
+      }
+    },
+    {
+      "desc": "Local minimization of aspirin pose in 6lu7",
+      "id": "minimize",
+      "ref": "custom:node_sm0002",
+      "title": "Smina: Minimize (aspirin)",
+      "kind": "script",
+      "label": "Smina: Minimize (aspirin)",
+      "origin": "custom:node_sm0002",
+      "language": "python",
+      "in": [
+        {
+          "id": "receptor_file",
+          "name": "receptor_file",
+          "dtype": "file",
+          "description": "receptor structure readable by OpenBabel; PDB/PDBQT",
+          "role": "data"
+        },
+        {
+          "id": "ligand_file",
+          "name": "ligand_file",
+          "dtype": "file",
+          "description": "input ligand pose SDF/MOL2/PDBQT",
+          "role": "data"
+        },
+        {
+          "id": "scoring",
+          "name": "scoring",
+          "dtype": "string",
+          "description": "built-in scoring function name",
+          "role": "param"
+        },
+        {
+          "id": "minimize_iters",
+          "name": "minimize_iters",
+          "dtype": "int",
+          "description": "maximum local minimization iterations",
+          "role": "param"
+        },
+        {
+          "id": "cpu",
+          "name": "cpu",
+          "dtype": "int",
+          "description": "CPU workers",
+          "role": "param"
+        },
+        {
+          "id": "seed",
+          "name": "seed",
+          "dtype": "int",
+          "description": "random seed",
+          "role": "param"
+        },
+        {
+          "id": "out_pose",
+          "name": "out_pose",
+          "dtype": "file",
+          "description": "minimized ligand SDF destination",
+          "role": "sink"
+        },
+        {
+          "id": "out_log",
+          "name": "out_log",
+          "dtype": "string",
+          "description": "smina log destination",
+          "role": "sink"
+        },
+        {
+          "id": "out_summary",
+          "name": "out_summary",
+          "dtype": "file",
+          "description": "minimization summary JSON destination",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "minimized_pose",
+          "name": "minimized_pose",
+          "dtype": "file",
+          "description": "minimized pose SDF"
+        },
+        {
+          "id": "log_file",
+          "name": "log_file",
+          "dtype": "file",
+          "description": "captured smina log"
+        },
+        {
+          "id": "summary_json",
+          "name": "summary_json",
+          "dtype": "file",
+          "description": "parsed minimization summary"
+        },
+        {
+          "id": "affinity_kcal_mol",
+          "name": "affinity_kcal_mol",
+          "dtype": "float",
+          "description": "final minimized smina score"
+        },
+        {
+          "id": "rmsd",
+          "name": "rmsd",
+          "dtype": "float",
+          "description": "heavy-atom RMSD from input pose reported by smina"
+        }
+      ],
+      "params": {
+        "code": "def smina_minimize_pose(receptor_file='', ligand_file='', scoring='vinardo', minimize_iters=1000, cpu=1, seed=0, out_pose='smina_minimized.sdf', out_log='smina_minimize.log', out_summary='smina_minimize_summary.json'):\n    \"\"\"Locally minimize an existing ligand pose with smina --minimize and verify that a minimized pose file is produced.\"\"\"\n    import os, re, json, shutil, subprocess\n    if not receptor_file or not os.path.isfile(receptor_file): raise ValueError('receptor_file is required and must exist: '+str(receptor_file))\n    if not ligand_file or not os.path.isfile(ligand_file): raise ValueError('ligand_file is required and must exist: '+str(ligand_file))\n    scoring=str(scoring or 'vinardo').strip()\n    allowed={'vina','default','vinardo','ad4_scoring','dkoes_scoring','dkoes_scoring_old','dkoes_fast'}\n    if scoring not in allowed: raise ValueError('scoring must be one of: '+', '.join(sorted(allowed)))\n    minimize_iters=int(minimize_iters); cpu=int(cpu); seed=int(seed)\n    if minimize_iters < 0 or minimize_iters > 100000: raise ValueError('minimize_iters must be between 0 and 100000')\n    if cpu < 1: raise ValueError('cpu must be at least 1')\n    exe=shutil.which('smina')\n    if not exe: raise RuntimeError('smina executable is not on PATH; run the smina install.sh installer')\n    work=os.environ.get('SORCERY_WORK_DIR','.')\n    pose_path=out_pose if os.path.isabs(str(out_pose)) else os.path.join(work,out_pose)\n    log_path=out_log if os.path.isabs(str(out_log)) else os.path.join(work,out_log)\n    summary_path=out_summary if os.path.isabs(str(out_summary)) else os.path.join(work,out_summary)\n    for p in (pose_path,log_path,summary_path): os.makedirs(os.path.dirname(p) or '.',exist_ok=True)\n    cmd=[exe,'-r',receptor_file,'-l',ligand_file,'--minimize','--scoring',scoring,'--cpu',str(cpu),'--seed',str(seed),'-o',pose_path,'--log',log_path]\n    if minimize_iters: cmd += ['--minimize_iters',str(minimize_iters)]\n    if 'progress' in globals(): progress(25,'running smina local minimization')\n    try:\n        proc=subprocess.run(cmd,check=True,capture_output=True,text=True)\n    except subprocess.CalledProcessError as exc:\n        tail=((exc.stderr or '')+'\\n'+(exc.stdout or ''))[-2500:]\n        raise RuntimeError('smina minimization failed with exit '+str(exc.returncode)+': '+tail)\n    if not os.path.isfile(pose_path) or os.path.getsize(pose_path) == 0:\n        raise RuntimeError('smina exited zero but did not write a non-empty minimized pose at '+pose_path)\n    text=(proc.stdout or '')+'\\n'+(proc.stderr or '')+'\\n'\n    if os.path.isfile(log_path): text += open(log_path).read()\n    ma=re.search(r'Affinity:\\s*([-+]?\\d+(?:\\.\\d+)?)',text)\n    mr=re.search(r'RMSD:\\s*([-+]?\\d+(?:\\.\\d+)?)',text)\n    affinity=float(ma.group(1)) if ma else float('nan')\n    rmsd=float(mr.group(1)) if mr else float('nan')\n    if ma is None: raise RuntimeError('smina wrote a pose but no minimized \"Affinity:\" value was parseable')\n    summary={'scoring':scoring,'affinity_kcal_mol':affinity,'rmsd':rmsd,'minimize_iters':minimize_iters,'warning':'minimization optimizes the input pose locally; it is not redocking and the score is not measured affinity'}\n    with open(summary_path,'w') as fh: json.dump(summary,fh,indent=2)\n    if 'display' in globals(): display({'affinity_kcal_mol':affinity,'rmsd':rmsd})\n    if 'progress' in globals(): progress(100,'smina minimization complete')\n    return {'minimized_pose':pose_path,'log_file':log_path,'summary_json':summary_path,'affinity_kcal_mol':affinity,'rmsd':rmsd}\n",
+        "function_name": "smina_minimize_pose",
+        "scoring": "vina",
+        "minimize_iters": 2000,
+        "cpu": 4,
+        "seed": 42,
+        "out_pose": "${WORKSPACE}/data/smina-dataset/outputs/sm-s02/aspirin_minimized.pdbqt",
+        "out_summary": "${WORKSPACE}/data/smina-dataset/outputs/sm-s02/minimize_summary.json",
+        "out_log": "${WORKSPACE}/data/smina-dataset/outputs/sm-s02/minimize.log"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 320
+      }
+    },
+    {
+      "desc": "PoseBusters geometry checks on minimized aspirin pose",
+      "id": "bust",
+      "ref": "custom:node_df0003",
+      "title": "PoseBusters: Validate Minimized Pose",
+      "kind": "script",
+      "label": "PoseBusters: Validate Minimized Pose",
+      "origin": "custom:node_df0003",
+      "language": "python",
+      "in": [
+        {
+          "id": "pose_file",
+          "name": "pose_file",
+          "dtype": "file",
+          "description": "predicted pose SDF/MOL file",
+          "role": "data"
+        },
+        {
+          "id": "receptor_file",
+          "name": "receptor_file",
+          "dtype": "file",
+          "description": "optional conditioning receptor PDB for dock/redock modes",
+          "role": "data"
+        },
+        {
+          "id": "reference_ligand_file",
+          "name": "reference_ligand_file",
+          "dtype": "file",
+          "description": "optional crystal/reference ligand for redock/regen modes",
+          "role": "data"
+        },
+        {
+          "id": "mode",
+          "name": "mode",
+          "dtype": "string",
+          "description": "PoseBusters mode: mol, dock, redock, regen, gen, or fast variants",
+          "role": "param"
+        },
+        {
+          "id": "full_report",
+          "name": "full_report",
+          "dtype": "bool",
+          "description": "include detailed numeric columns as well as boolean checks",
+          "role": "param"
+        },
+        {
+          "id": "max_workers",
+          "name": "max_workers",
+          "dtype": "int",
+          "description": "parallel workers; zero means single-threaded",
+          "role": "param"
+        },
+        {
+          "id": "out_csv",
+          "name": "out_csv",
+          "dtype": "file",
+          "description": "PoseBusters report CSV destination",
+          "role": "sink"
+        },
+        {
+          "id": "out_summary",
+          "name": "out_summary",
+          "dtype": "file",
+          "description": "pass-rate summary JSON destination",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "report_csv",
+          "name": "report_csv",
+          "dtype": "file",
+          "description": "per-pose PoseBusters report"
+        },
+        {
+          "id": "summary_json",
+          "name": "summary_json",
+          "dtype": "file",
+          "description": "boolean check and pass-rate summary"
+        },
+        {
+          "id": "n_poses",
+          "name": "n_poses",
+          "dtype": "int",
+          "description": "number of poses checked"
+        },
+        {
+          "id": "pass_rate",
+          "name": "pass_rate",
+          "dtype": "float",
+          "description": "fraction of boolean checks passed"
+        },
+        {
+          "id": "all_passed",
+          "name": "all_passed",
+          "dtype": "bool",
+          "description": "whether every boolean check passed"
+        }
+      ],
+      "params": {
+        "code": "def posebusters_validate_pose(pose_file='', receptor_file='', reference_ligand_file='', mode='mol', full_report=False, max_workers=0, out_csv='posebusters_report.csv', out_summary='posebusters_summary.json'):\n    \"\"\"Validate ligand pose chemistry, geometry, strain, and optional protein contacts with the PoseBusters Python API.\"\"\"\n    import os\n    import json\n    import pandas as pd\n    import numpy as np\n\n    if not pose_file or not os.path.isfile(pose_file):\n        raise ValueError('pose_file is required and must be an existing SDF/MOL file: ' + str(pose_file))\n    mode = str(mode).strip().lower()\n    allowed = ('mol', 'mol_fast', 'dock', 'dock_fast', 'redock', 'redock_fast', 'regen', 'regen_fast', 'gen', 'gen_fast')\n    if mode not in allowed:\n        raise ValueError('mode must be one of: ' + ', '.join(allowed))\n    receptor_file = str(receptor_file or '')\n    reference_ligand_file = str(reference_ligand_file or '')\n    if receptor_file and not os.path.isfile(receptor_file):\n        raise ValueError('receptor_file is not an existing file: ' + receptor_file)\n    if reference_ligand_file and not os.path.isfile(reference_ligand_file):\n        raise ValueError('reference_ligand_file is not an existing file: ' + reference_ligand_file)\n    if mode.startswith('dock') and not receptor_file:\n        raise ValueError('dock modes require receptor_file (the conditioning protein PDB)')\n    if mode.startswith('redock') and (not receptor_file or not reference_ligand_file):\n        raise ValueError('redock modes require both receptor_file and reference_ligand_file')\n    if mode.startswith('regen') and not reference_ligand_file:\n        raise ValueError('regen modes require reference_ligand_file')\n    max_workers = int(max_workers)\n    if max_workers < 0:\n        raise ValueError('max_workers must be zero or positive')\n    try:\n        from posebusters import PoseBusters\n    except ImportError as exc:\n        raise ImportError('posebusters is not installed; run the diffdock install.sh environment installer') from exc\n    if 'progress' in globals():\n        progress(20, 'running PoseBusters checks')\n    buster = PoseBusters(mode, top_n=None, max_workers=max_workers, chunk_size=100)\n    result_df = buster.bust(pose_file, mol_true=reference_ligand_file or None, mol_cond=receptor_file or None, full_report=bool(full_report))\n    if result_df is None or len(result_df) == 0:\n        raise RuntimeError('PoseBusters completed but returned no pose rows')\n    work = os.environ.get('SORCERY_WORK_DIR', '.')\n    csv_path = out_csv if os.path.isabs(str(out_csv)) else os.path.join(work, out_csv)\n    summary_path = out_summary if os.path.isabs(str(out_summary)) else os.path.join(work, out_summary)\n    os.makedirs(os.path.dirname(csv_path) or '.', exist_ok=True)\n    os.makedirs(os.path.dirname(summary_path) or '.', exist_ok=True)\n    out_df = result_df.reset_index()\n    out_df.to_csv(csv_path, index=False)\n    total_bool = 0\n    passed_bool = 0\n    bool_columns = []\n    value_df = result_df.copy()\n    for col in value_df.columns:\n        vals = list(value_df[col].dropna().unique())\n        if vals and all(isinstance(v, (bool, np.bool_)) for v in vals):\n            bool_columns.append(str(col))\n            for v in value_df[col].dropna().tolist():\n                total_bool += 1\n                passed_bool += int(bool(v))\n    pass_rate = float(passed_bool / total_bool) if total_bool else 0.0\n    all_passed = bool(total_bool and passed_bool == total_bool)\n    summary = {'mode': mode, 'n_poses': int(len(result_df)), 'boolean_columns': bool_columns, 'n_boolean_checks': int(total_bool), 'n_passed_checks': int(passed_bool), 'n_failed_checks': int(total_bool - passed_bool), 'pass_rate': pass_rate, 'all_passed': all_passed, 'warning': 'PoseBusters validates physical plausibility; a passing pose is still not evidence of affinity'}\n    with open(summary_path, 'w') as fh:\n        json.dump(summary, fh, indent=2)\n    if 'display' in globals():\n        display({'n_poses': int(len(result_df)), 'pass_rate': pass_rate, 'all_passed': all_passed})\n    if 'progress' in globals():\n        progress(100, 'PoseBusters validation complete')\n    return {'report_csv': csv_path, 'summary_json': summary_path, 'n_poses': int(len(result_df)), 'pass_rate': pass_rate, 'all_passed': all_passed}\n",
+        "function_name": "posebusters_validate_pose",
+        "mode": "mol",
+        "out_csv": "${WORKSPACE}/data/smina-dataset/outputs/sm-s02/posebusters_report.csv",
+        "out_summary": "${WORKSPACE}/data/smina-dataset/outputs/sm-s02/posebusters_summary.json"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "in_rec.value",
+      "to": "rescore_asp.receptor_file"
+    },
+    {
+      "from": "in_rec.value",
+      "to": "rescore_caf.receptor_file"
+    },
+    {
+      "from": "in_rec.value",
+      "to": "minimize.receptor_file"
+    },
+    {
+      "from": "in_rec.value",
+      "to": "bust.receptor_file"
+    },
+    {
+      "from": "in_lig_asp.value",
+      "to": "rescore_asp.ligand_file"
+    },
+    {
+      "from": "in_lig_caf.value",
+      "to": "rescore_caf.ligand_file"
+    },
+    {
+      "from": "in_lig_asp.value",
+      "to": "minimize.ligand_file"
+    },
+    {
+      "from": "minimize.minimized_pose",
+      "to": "bust.pose_file"
+    },
+    {
+      "from": "in_lig_asp.value",
+      "to": "bust.reference_ligand_file"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

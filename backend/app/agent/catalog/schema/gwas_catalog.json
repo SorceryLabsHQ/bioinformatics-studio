@@ -1,0 +1,1 @@
+{"base_url": "https://www.ebi.ac.uk/gwas/rest/api/v2", "endpoints": ["/associations", "/studies", "/studies/{accessionId}"], "note": "GWAS Catalog REST v2. /associations params: rsId=<rsid>, efoTrait=<trait>, geneName=<gene>, size, page — e.g. /associations?rsId=rs7412 returns p-values + traits. /studies params: efoTrait, pubmedId, size. Study accessions look like GCST000000."}

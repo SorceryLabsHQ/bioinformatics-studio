@@ -1,0 +1,358 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a243f046335d2a2f",
+  "name": "rd-m09-similarity-map",
+  "meta": {
+    "created": "2026-12-05T02:02:29.811Z",
+    "modified": "2026-12-05T02:05:58.680Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "id": "lib_path",
+      "kind": "tool",
+      "ref": "sys:data:string",
+      "label": "library_smi_path",
+      "params": {
+        "value": "${WORKSPACE}/data/rdkit-dataset/inputs/library.smi"
+      },
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      },
+      "desc": "Path to the 24-compound SMILES library",
+      "title": "library_smi_path",
+      "language": "",
+      "type": "tool"
+    },
+    {
+      "id": "read_lib",
+      "kind": "script",
+      "ref": "custom:node_0fbab288",
+      "label": "Read Library",
+      "params": {
+        "code": "def read_molecule_file(file_path=\"\", smiles_column=\"smiles\", name_column=\"\", delimiter=\"\"):\n    import os\n    import csv\n    from rdkit import Chem\n\n    ext = os.path.splitext(file_path)[1].lower()\n    records = []\n\n    if ext in (\".sdf\", \".sd\"):\n        for mol in Chem.SDMolSupplier(file_path):\n            if mol is None:\n                continue\n            rec = mol.GetPropsAsDict()\n            rec[\"smiles\"] = Chem.MolToSmiles(mol)\n            rec[\"molblock\"] = Chem.MolToMolBlock(mol)\n            records.append(rec)\n    else:\n        with open(file_path, newline=\"\") as f:\n            lines = [ln for ln in f.read().splitlines() if ln.strip()]\n        if lines:\n            delim = delimiter\n            if not delim:\n                delim = \"\\t\" if ext == \".tsv\" else (\",\" if ext == \".csv\" else \" \")\n            if delim == \"\\\\t\":\n                delim = \"\\t\"\n            rows = list(csv.reader(lines, delimiter=delim))\n            header = None\n            if rows and smiles_column in [c.strip() for c in rows[0]]:\n                header = [c.strip() for c in rows[0]]\n                rows = rows[1:]\n            for row in rows:\n                if not row:\n                    continue\n                rec = {}\n                if header:\n                    rec = {header[i]: row[i] for i in range(min(len(header), len(row)))}\n                    smi = rec.get(smiles_column, row[0])\n                else:\n                    smi = row[0].strip()\n                    if len(row) > 1:\n                        rec[\"name\"] = row[1].strip()\n                mol = Chem.MolFromSmiles(smi)\n                if mol is None:\n                    continue\n                rec[\"smiles\"] = Chem.MolToSmiles(mol)\n                records.append(rec)\n\n    result = {\n        \"records\": records,\n        \"smiles_list\": [r[\"smiles\"] for r in records],\n        \"num_records\": len(records),\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "read_molecule_file"
+      },
+      "in": [
+        {
+          "id": "file_path",
+          "name": "file_path",
+          "dtype": "file",
+          "description": "Path to an .sdf/.sd, .smi, .csv or .tsv molecule file",
+          "role": "data",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "smiles_column",
+          "name": "smiles_column",
+          "dtype": "string",
+          "description": "Header name of the SMILES column (CSV/TSV inputs)",
+          "role": "param",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "name_column",
+          "name": "name_column",
+          "dtype": "string",
+          "description": "Header name of the name column (optional)",
+          "role": "param",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "delimiter",
+          "name": "delimiter",
+          "dtype": "string",
+          "description": "Column delimiter override (e.g. ',' or tab); auto-detected from extension when empty",
+          "role": "param",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "out": [
+        {
+          "id": "records",
+          "name": "records",
+          "dtype": "list",
+          "description": "List of record dicts: smiles + all properties from the file",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "smiles_list",
+          "name": "smiles_list",
+          "dtype": "list",
+          "description": "Canonical SMILES for every record",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "num_records",
+          "name": "num_records",
+          "dtype": "int",
+          "description": "Number of molecules read",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      },
+      "desc": "Read the 24-compound SMILES library",
+      "title": "Read Library",
+      "origin": "custom:node_0fbab288",
+      "language": "python",
+      "type": "script"
+    },
+    {
+      "id": "simmat",
+      "kind": "script",
+      "ref": "custom:node_04b1b6ca",
+      "label": "Similarity Matrix",
+      "params": {
+        "code": "def similarity_matrix(smiles_list=[], fp_type=\"morgan\", radius=2, n_bits=2048):\n    from rdkit import Chem, DataStructs\n    from rdkit.Chem import rdFingerprintGenerator, MACCSkeys\n\n    def _fp(mol, t, radius, n_bits):\n        if t in (\"morgan\", \"ecfp\"):\n            return rdFingerprintGenerator.GetMorganGenerator(radius=radius, fpSize=n_bits).GetFingerprint(mol)\n        if t == \"rdkit\":\n            return rdFingerprintGenerator.GetRDKitFPGenerator(fpSize=n_bits).GetFingerprint(mol)\n        if t == \"atompair\":\n            return rdFingerprintGenerator.GetAtomPairGenerator(fpSize=n_bits).GetFingerprint(mol)\n        if t in (\"torsion\", \"toptorsion\"):\n            return rdFingerprintGenerator.GetTopologicalTorsionGenerator(fpSize=n_bits).GetFingerprint(mol)\n        if t == \"maccs\":\n            return MACCSkeys.GenMACCSKeys(mol)\n        raise ValueError(f\"Unknown fingerprint type: {t}\")\n\n    t = fp_type.lower()\n    kept, fps = [], []\n    for smi in smiles_list or []:\n        m = Chem.MolFromSmiles(smi)\n        if m is not None:\n            kept.append(smi)\n            fps.append(_fp(m, t, int(radius), int(n_bits)))\n\n    n = len(fps)\n    matrix = [[0.0] * n for _ in range(n)]\n    for i in range(n):\n        matrix[i][i] = 1.0\n        sims = DataStructs.BulkTanimotoSimilarity(fps[i], fps[:i])\n        for j, s in enumerate(sims):\n            matrix[i][j] = s\n            matrix[j][i] = s\n\n    result = {\"matrix\": matrix, \"smiles_list\": kept, \"size\": n}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "similarity_matrix",
+        "fp_type": "morgan",
+        "radius": 2
+      },
+      "in": [
+        {
+          "id": "smiles_list",
+          "name": "smiles_list",
+          "dtype": "list",
+          "description": "SMILES to compare pairwise",
+          "role": "data",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "fp_type",
+          "name": "fp_type",
+          "dtype": "string",
+          "description": "Fingerprint type: morgan | ecfp | rdkit | atompair | torsion | maccs",
+          "role": "param",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "radius",
+          "name": "radius",
+          "dtype": "int",
+          "description": "Morgan radius (ECFP4=2, ECFP6=3)",
+          "role": "param",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "n_bits",
+          "name": "n_bits",
+          "dtype": "int",
+          "description": "Fingerprint length in bits",
+          "role": "param",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "out": [
+        {
+          "id": "matrix",
+          "name": "matrix",
+          "dtype": "list",
+          "description": "NxN Tanimoto matrix aligned to smiles_list order",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "smiles_list",
+          "name": "smiles_list",
+          "dtype": "list",
+          "description": "Molecules actually used (unparseable entries dropped)",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "size",
+          "name": "size",
+          "dtype": "int",
+          "description": "Matrix dimension N",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "ui": {
+        "output_open": true,
+        "x": 906.08984375,
+        "y": -1
+      },
+      "desc": "Compute the pairwise Morgan similarity matrix",
+      "title": "Similarity Matrix",
+      "origin": "custom:node_04b1b6ca",
+      "language": "python",
+      "type": "script"
+    },
+    {
+      "id": "grid",
+      "kind": "script",
+      "ref": "custom:node_bd0d8fb9",
+      "label": "Draw Molecule Grid",
+      "params": {
+        "code": "def draw_molecule_grid(smiles_list=[], output_path=\"molecule_grid.png\", mols_per_row=4, cell_width=250, cell_height=200, legends=\"\"):\n    from rdkit import Chem\n    from rdkit.Chem import Draw\n\n    mols = []\n    for smi in smiles_list or []:\n        m = Chem.MolFromSmiles(smi)\n        if m is not None:\n            Draw.rdMolDraw2D.PrepareMolForDrawing(m)\n            mols.append(m)\n    if not mols:\n        raise ValueError(\"No valid molecules to draw\")\n\n    legends_list = [l.strip() for l in (legends or \"\").split(\",\") if l.strip()]\n    img = Draw.MolsToGridImage(\n        mols,\n        molsPerRow=int(mols_per_row),\n        subImgSize=(int(cell_width), int(cell_height)),\n        legends=legends_list[: len(mols)] or None,\n    )\n    img.save(output_path)\n\n    result = {\"image_path\": output_path, \"num_drawn\": len(mols)}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "draw_molecule_grid",
+        "output_path": "${WORKSPACE}/data/rdkit-dataset/results/medium/rd-m09/library_grid.png"
+      },
+      "in": [
+        {
+          "id": "smiles_list",
+          "name": "smiles_list",
+          "dtype": "list",
+          "description": "SMILES to draw",
+          "role": "data",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "output_path",
+          "name": "output_path",
+          "dtype": "file",
+          "description": "PNG destination path",
+          "role": "sink",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "mols_per_row",
+          "name": "mols_per_row",
+          "dtype": "int",
+          "description": "Molecules per grid row",
+          "role": "param",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "cell_width",
+          "name": "cell_width",
+          "dtype": "int",
+          "description": "Cell width in pixels",
+          "role": "param",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "cell_height",
+          "name": "cell_height",
+          "dtype": "int",
+          "description": "Cell height in pixels",
+          "role": "param",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "legends",
+          "name": "legends",
+          "dtype": "string",
+          "description": "Comma-separated captions, one per molecule",
+          "role": "param",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "out": [
+        {
+          "id": "image_path",
+          "name": "image_path",
+          "dtype": "file",
+          "description": "Path of the grid PNG that was written",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "num_drawn",
+          "name": "num_drawn",
+          "dtype": "int",
+          "description": "Number of molecules drawn",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "ui": {
+        "output_open": true,
+        "x": 756,
+        "y": 444
+      },
+      "desc": "Render a grid image of the library for visual QC",
+      "title": "Draw Molecule Grid",
+      "origin": "custom:node_bd0d8fb9",
+      "language": "python",
+      "type": "script"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_auto0",
+      "from": "lib_path.value",
+      "to": "read_lib.file_path"
+    },
+    {
+      "id": "e_auto1",
+      "from": "read_lib.smiles_list",
+      "to": "simmat.smiles_list"
+    },
+    {
+      "id": "e_auto2",
+      "from": "read_lib.smiles_list",
+      "to": "grid.smiles_list"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": -200.08984375,
+      "y": 80
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

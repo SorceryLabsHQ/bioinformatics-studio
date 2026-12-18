@@ -1,0 +1,1 @@
+{"base_url": "https://rest.kegg.jp", "endpoints": ["/list/pathway", "/get/{id}", "/find/{db}/{keyword}", "/link/{db}/{id}"], "databases": ["pathway", "gene", "compound", "reaction", "enzyme", "organism"], "note": "Plain text output, use REST API"}

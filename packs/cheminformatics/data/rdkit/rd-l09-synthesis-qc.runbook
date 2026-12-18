@@ -1,0 +1,477 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a243f0dab6514435",
+  "name": "rd-l09-synthesis-qc",
+  "meta": {
+    "created": "2026-12-05T02:03:07.830Z",
+    "modified": "2026-12-05T02:03:07.830Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Acid + amine reactant SMILES for the coupling",
+      "id": "reactants",
+      "ref": "sys:data:list",
+      "title": "coupling_reactants",
+      "kind": "tool",
+      "label": "coupling_reactants",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "list"
+        }
+      ],
+      "params": {
+        "value": [
+          "O=C(O)c1ccc(O)cc1",
+          "NCc1ccccc1"
+        ]
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Run amide-bond formation on the reactant pair",
+      "id": "rxn",
+      "ref": "custom:node_37cec389",
+      "title": "Run Reaction",
+      "kind": "script",
+      "label": "Run Reaction",
+      "origin": "custom:node_37cec389",
+      "language": "python",
+      "in": [
+        {
+          "id": "reaction_smarts",
+          "name": "reaction_smarts",
+          "dtype": "string",
+          "description": "Reaction SMARTS, e.g. [C:1](=[O:2])O.[N:3]>>[C:1](=[O:2])[N:3]",
+          "role": "param"
+        },
+        {
+          "id": "reactant_smiles",
+          "name": "reactant_smiles",
+          "dtype": "list",
+          "description": "Reactant SMILES in the order the reaction SMARTS expects",
+          "role": "data"
+        },
+        {
+          "id": "sanitize_products",
+          "name": "sanitize_products",
+          "dtype": "bool",
+          "description": "Sanitize products; unsanitizable products are dropped",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "products",
+          "name": "products",
+          "dtype": "list",
+          "description": "Unique product SMILES"
+        },
+        {
+          "id": "num_products",
+          "name": "num_products",
+          "dtype": "int",
+          "description": "Number of unique products"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def run_reaction(reaction_smarts=\"\", reactant_smiles=[], sanitize_products=True):\n    from rdkit import Chem\n    from rdkit.Chem import rdChemReactions\n\n    rxn = rdChemReactions.ReactionFromSmarts(reaction_smarts)\n    if rxn is None:\n        raise ValueError(f\"Invalid reaction SMARTS: {reaction_smarts}\")\n\n    reactants = []\n    for smi in reactant_smiles or []:\n        m = Chem.MolFromSmiles(smi)\n        if m is None:\n            raise ValueError(f\"Invalid reactant SMILES: {smi}\")\n        reactants.append(m)\n\n    products = []\n    seen = set()\n    for prod_set in rxn.RunReactants(tuple(reactants)):\n        for p in prod_set:\n            try:\n                if sanitize_products:\n                    Chem.SanitizeMol(p)\n                smi = Chem.MolToSmiles(p)\n            except Exception:\n                continue\n            if smi not in seen:\n                seen.add(smi)\n                products.append(smi)\n\n    result = {\"products\": products, \"num_products\": len(products)}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "run_reaction",
+        "reaction_smarts": "[C:1](=[O:2])O.[N:3]>>[C:1](=[O:2])[N:3]"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Confirm the amide bond in every product",
+      "id": "subsearch",
+      "ref": "custom:node_974d02f3",
+      "title": "Substructure Search",
+      "kind": "script",
+      "label": "Substructure Search",
+      "origin": "custom:node_974d02f3",
+      "language": "python",
+      "in": [
+        {
+          "id": "smarts",
+          "name": "smarts",
+          "dtype": "string",
+          "description": "SMARTS pattern to search for (SMILES fallback is tried automatically)",
+          "role": "param"
+        },
+        {
+          "id": "smiles_list",
+          "name": "smiles_list",
+          "dtype": "list",
+          "description": "SMILES to search",
+          "role": "data"
+        },
+        {
+          "id": "max_matches_per_mol",
+          "name": "max_matches_per_mol",
+          "dtype": "int",
+          "description": "Cap on match tuples per molecule",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "matches",
+          "name": "matches",
+          "dtype": "list",
+          "description": "Per-molecule dicts: smiles, num_matches, atom_indices"
+        },
+        {
+          "id": "num_matched",
+          "name": "num_matched",
+          "dtype": "int",
+          "description": "How many molecules contain the pattern"
+        },
+        {
+          "id": "match_smiles",
+          "name": "match_smiles",
+          "dtype": "list",
+          "description": "SMILES of matched molecules"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def substructure_search(smarts=\"\", smiles_list=[], max_matches_per_mol=1000):\n    from rdkit import Chem\n\n    patt = Chem.MolFromSmarts(smarts)\n    if patt is None:\n        patt = Chem.MolFromSmiles(smarts)\n    if patt is None:\n        raise ValueError(f\"Invalid pattern (SMARTS/SMILES): {smarts}\")\n\n    matches = []\n    for smi in smiles_list or []:\n        mol = Chem.MolFromSmiles(smi)\n        if mol is None:\n            continue\n        found = mol.GetSubstructMatches(patt, maxMatches=int(max_matches_per_mol))\n        if found:\n            matches.append({\n                \"smiles\": Chem.MolToSmiles(mol),\n                \"num_matches\": len(found),\n                \"atom_indices\": [list(m) for m in found],\n            })\n\n    result = {\n        \"matches\": matches,\n        \"num_matched\": len(matches),\n        \"match_smiles\": [m[\"smiles\"] for m in matches],\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "substructure_search",
+        "smarts": "C(=O)N"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Descriptor battery of the first product",
+      "id": "desc",
+      "ref": "custom:node_efee1fb2",
+      "title": "Descriptors: Expected Product",
+      "kind": "script",
+      "label": "Descriptors: Expected Product",
+      "origin": "custom:node_efee1fb2",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "descriptors",
+          "name": "descriptors",
+          "dtype": "dict",
+          "description": "Dict of 2D descriptors: MolWt, ExactMolWt, MolLogP, MolMR, TPSA, NumHDonors, NumHAcceptors, NumRotatableBonds, ring counts, FractionCSP3, formula and more",
+          "fields": [
+            "MolWt",
+            "ExactMolWt",
+            "Formula",
+            "MolLogP",
+            "MolMR",
+            "TPSA",
+            "NumHDonors",
+            "NumHAcceptors",
+            "NumRotatableBonds",
+            "RingCount",
+            "NumAromaticRings",
+            "NumAliphaticRings",
+            "NumHeterocycles",
+            "HeavyAtomCount",
+            "FractionCSP3",
+            "NumAtoms",
+            "NumBonds",
+            "NumHeteroatoms",
+            "FormalCharge",
+            "NumRadicalElectrons",
+            "NumValenceElectrons",
+            "NumAmideBonds",
+            "NumBridgeheadAtoms",
+            "NumSpiroAtoms"
+          ]
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def calculate_descriptors(smiles=\"\"):\n    from rdkit import Chem\n    from rdkit.Chem import Descriptors, Crippen, rdMolDescriptors\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    descriptors = {\n        \"MolWt\": Descriptors.MolWt(mol),\n        \"ExactMolWt\": Descriptors.ExactMolWt(mol),\n        \"MolLogP\": Crippen.MolLogP(mol),\n        \"MolMR\": Crippen.MolMR(mol),\n        \"TPSA\": rdMolDescriptors.CalcTPSA(mol),\n        \"NumHDonors\": rdMolDescriptors.CalcNumHBD(mol),\n        \"NumHAcceptors\": rdMolDescriptors.CalcNumHBA(mol),\n        \"NumRotatableBonds\": rdMolDescriptors.CalcNumRotatableBonds(mol),\n        \"NumAromaticRings\": rdMolDescriptors.CalcNumAromaticRings(mol),\n        \"NumAliphaticRings\": rdMolDescriptors.CalcNumAliphaticRings(mol),\n        \"RingCount\": rdMolDescriptors.CalcNumRings(mol),\n        \"FractionCSP3\": rdMolDescriptors.CalcFractionCSP3(mol),\n        \"HeavyAtomCount\": mol.GetNumHeavyAtoms(),\n        \"NumHeteroatoms\": rdMolDescriptors.CalcNumHeteroatoms(mol),\n        \"NumValenceElectrons\": Descriptors.NumValenceElectrons(mol),\n        \"NumRadicalElectrons\": Descriptors.NumRadicalElectrons(mol),\n        \"NumAmideBonds\": rdMolDescriptors.CalcNumAmideBonds(mol),\n        \"NumHeterocycles\": rdMolDescriptors.CalcNumHeterocycles(mol),\n        \"NumSpiroAtoms\": rdMolDescriptors.CalcNumSpiroAtoms(mol),\n        \"NumBridgeheadAtoms\": rdMolDescriptors.CalcNumBridgeheadAtoms(mol),\n        \"FormalCharge\": Chem.GetFormalCharge(mol),\n        \"Formula\": rdMolDescriptors.CalcMolFormula(mol),\n        \"NumAtoms\": mol.GetNumAtoms(),\n        \"NumBonds\": mol.GetNumBonds(),\n    }\n    result = {\"descriptors\": descriptors}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "calculate_descriptors"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 138
+      }
+    },
+    {
+      "desc": "Depict the first product",
+      "id": "draw",
+      "ref": "custom:node_fcadb939",
+      "title": "Depict Expected Product",
+      "kind": "script",
+      "label": "Depict Expected Product",
+      "origin": "custom:node_fcadb939",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule to draw",
+          "role": "param"
+        },
+        {
+          "id": "output_path",
+          "name": "output_path",
+          "dtype": "file",
+          "description": "PNG destination path",
+          "role": "sink"
+        },
+        {
+          "id": "width",
+          "name": "width",
+          "dtype": "int",
+          "description": "Image width in pixels",
+          "role": "param"
+        },
+        {
+          "id": "height",
+          "name": "height",
+          "dtype": "int",
+          "description": "Image height in pixels",
+          "role": "param"
+        },
+        {
+          "id": "highlight_smarts",
+          "name": "highlight_smarts",
+          "dtype": "string",
+          "description": "Optional SMARTS pattern whose match is highlighted",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "image_path",
+          "name": "image_path",
+          "dtype": "file",
+          "description": "Path of the PNG that was written"
+        },
+        {
+          "id": "svg_text",
+          "name": "svg_text",
+          "dtype": "string",
+          "description": "SVG markup of the drawing"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def draw_molecule(smiles=\"\", output_path=\"molecule.png\", width=400, height=300, highlight_smarts=\"\"):\n    from rdkit import Chem\n    from rdkit.Chem import Draw\n    from rdkit.Chem.Draw import rdMolDraw2D\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    rdMolDraw2D.PrepareMolForDrawing(mol)\n\n    highlight = None\n    if highlight_smarts:\n        patt = Chem.MolFromSmarts(highlight_smarts)\n        if patt is not None:\n            m = mol.GetSubstructMatch(patt)\n            if m:\n                highlight = list(m)\n\n    img = Draw.MolToImage(mol, size=(int(width), int(height)), highlightAtoms=highlight)\n    img.save(output_path)\n\n    drawer = rdMolDraw2D.MolDraw2DSVG(int(width), int(height))\n    drawer.DrawMolecule(mol, highlightAtoms=highlight or [])\n    drawer.FinishDrawing()\n    svg_text = drawer.GetDrawingText()\n\n    result = {\"image_path\": output_path, \"svg_text\": svg_text}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "draw_molecule",
+        "output_path": "${WORKSPACE}/data/rdkit-dataset/results/long/rd-l09/product.png"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 302
+      }
+    },
+    {
+      "desc": "Archive the products as SDF",
+      "id": "write_sdf",
+      "ref": "custom:node_8736ba60",
+      "title": "Write SDF",
+      "kind": "script",
+      "label": "Write SDF",
+      "origin": "custom:node_8736ba60",
+      "language": "python",
+      "in": [
+        {
+          "id": "records",
+          "name": "records",
+          "dtype": "list",
+          "description": "List of SMILES strings or record dicts (each with a 'smiles' key)",
+          "role": "data"
+        },
+        {
+          "id": "output_path",
+          "name": "output_path",
+          "dtype": "file",
+          "description": "Destination path; .sdf writes an SD file, anything else writes SMILES lines",
+          "role": "sink"
+        },
+        {
+          "id": "smiles_key",
+          "name": "smiles_key",
+          "dtype": "string",
+          "description": "Record key that holds the SMILES value",
+          "role": "param"
+        },
+        {
+          "id": "name_key",
+          "name": "name_key",
+          "dtype": "string",
+          "description": "Record key that holds the molecule name",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "output_path",
+          "name": "output_path",
+          "dtype": "file",
+          "description": "Path that was written"
+        },
+        {
+          "id": "num_written",
+          "name": "num_written",
+          "dtype": "int",
+          "description": "Number of molecules written"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def write_molecule_file(records=[], output_path=\"molecules.sdf\", smiles_key=\"smiles\", name_key=\"name\"):\n    import os\n    from rdkit import Chem\n\n    ext = os.path.splitext(output_path)[1].lower()\n    mols = []\n    for rec in records or []:\n        if isinstance(rec, str):\n            rec = {smiles_key: rec}\n        smi = rec.get(smiles_key) or rec.get(\"smiles\")\n        if not smi:\n            continue\n        mol = Chem.MolFromSmiles(smi)\n        if mol is None:\n            continue\n        if name_key and rec.get(name_key):\n            mol.SetProp(\"_Name\", str(rec[name_key]))\n        for k, v in rec.items():\n            if k in (smiles_key, \"smiles\", \"molblock\"):\n                continue\n            try:\n                mol.SetProp(str(k), str(v))\n            except Exception:\n                pass\n        mols.append(mol)\n\n    if ext in (\".sdf\", \".sd\"):\n        writer = Chem.SDWriter(output_path)\n        for m in mols:\n            writer.write(m)\n        writer.close()\n    else:\n        with open(output_path, \"w\") as f:\n            for m in mols:\n                name = m.GetProp(\"_Name\") if m.HasProp(\"_Name\") else \"\"\n                f.write(Chem.MolToSmiles(m) + (\" \" + name if name else \"\") + \"\\n\")\n\n    result = {\"output_path\": output_path, \"num_written\": len(mols)}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "write_molecule_file",
+        "output_path": "${WORKSPACE}/data/rdkit-dataset/results/long/rd-l09/products.sdf"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 216
+      }
+    },
+    {
+      "id": "in_desc_smiles",
+      "ref": "sys:data:string",
+      "title": "desc smiles",
+      "desc": "Input smiles for desc",
+      "kind": "tool",
+      "label": "desc smiles",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "O=C(NCc1ccccc1)c1ccc(O)cc1"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 608
+      }
+    },
+    {
+      "id": "in_draw_smiles",
+      "ref": "sys:data:string",
+      "title": "draw smiles",
+      "desc": "Input smiles for draw",
+      "kind": "tool",
+      "label": "draw smiles",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "O=C(NCc1ccccc1)c1ccc(O)cc1"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 746
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "reactants.value",
+      "to": "rxn.reactant_smiles"
+    },
+    {
+      "from": "rxn.products",
+      "to": "subsearch.smiles_list"
+    },
+    {
+      "from": "rxn.products",
+      "to": "write_sdf.records"
+    },
+    {
+      "from": "in_desc_smiles.value",
+      "to": "desc.smiles"
+    },
+    {
+      "from": "in_draw_smiles.value",
+      "to": "draw.smiles"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

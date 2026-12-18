@@ -1,0 +1,312 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a24bedb7db058782",
+  "name": "dd-s0870-evidence-gathering-target-validation-report",
+  "meta": {
+    "created": "2026-12-06T15:16:40.027Z",
+    "modified": "2026-12-06T15:16:40.027Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Target symbol to gather validation evidence for",
+      "id": "tgt_query",
+      "params": {
+        "value": "CDK9"
+      },
+      "ref": "sys:data:string",
+      "title": "input_target_query",
+      "kind": "tool",
+      "label": "input_target_query",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Search OpenTargets for the target and its identifiers",
+      "id": "ot_search",
+      "params": {
+        "code": "def opentarget_search_targets(query='', limit=10):\n    import json as _json\n    from app.routes.ai_chat_agent.bio_fetchers import execute_database_operation\n\n    kwargs = {}\n    kwargs[\"query\"] = query\n    kwargs[\"limit\"] = int(limit)\n\n    res = execute_database_operation(\"opentarget\", \"search_targets\", **kwargs)\n    result = {\n        \"success\": bool(res.get(\"success\")) if isinstance(res, dict) else False,\n        \"result\": res.get(\"result\", res) if isinstance(res, dict) else res,\n        \"error\": res.get(\"error\", \"\") if isinstance(res, dict) else \"unexpected result\",\n    }\n    print(_json.dumps(result, indent=2, default=str))\n    return result\n\n_kw = {k: globals()[k] for k in ('query', 'limit') if k in globals()}\n_res = opentarget_search_targets(**_kw)\nglobals().update(_res if isinstance(_res, dict) else {'result': _res})\n",
+        "function_name": "opentarget_search_targets",
+        "limit": 10
+      },
+      "ref": "custom:node_ab5f4519",
+      "title": "OpenTargets \u2014 Search Targets",
+      "kind": "script",
+      "label": "OpenTargets \u2014 Search Targets",
+      "origin": "custom:node_ab5f4519",
+      "language": "python",
+      "in": [
+        {
+          "id": "query",
+          "name": "query",
+          "dtype": "string",
+          "description": "query parameter",
+          "role": "param"
+        },
+        {
+          "id": "limit",
+          "name": "limit",
+          "dtype": "int",
+          "description": "limit parameter",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "bool",
+          "description": "Whether the query succeeded"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "Raw result payload from OpenTargets.search_targets"
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "string",
+          "description": "Error message if the query failed"
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 138
+      }
+    },
+    {
+      "desc": "Pull target\u2013disease association evidence for the resolved target",
+      "id": "ot_assoc",
+      "ref": "custom:node_07b65af9",
+      "title": "OpenTargets \u2014 Get Associations",
+      "kind": "script",
+      "label": "OpenTargets \u2014 Get Associations",
+      "origin": "custom:node_07b65af9",
+      "language": "python",
+      "in": [
+        {
+          "id": "target_id",
+          "name": "target_id",
+          "dtype": "string",
+          "description": "target_id parameter",
+          "role": "param"
+        },
+        {
+          "id": "disease_id",
+          "name": "disease_id",
+          "dtype": "string",
+          "description": "disease_id parameter",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "bool",
+          "description": "Whether the query succeeded"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "Raw result payload from OpenTargets.get_associations"
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "string",
+          "description": "Error message if the query failed"
+        }
+      ],
+      "params": {
+        "code": "def opentarget_get_associations(target_id='', disease_id=''):\n    import json as _json\n    from app.routes.ai_chat_agent.bio_fetchers import execute_database_operation\n\n    kwargs = {}\n    kwargs[\"target_id\"] = target_id\n    if disease_id not in (None, \"\"): kwargs[\"disease_id\"] = disease_id\n\n    res = execute_database_operation(\"opentarget\", \"get_associations\", **kwargs)\n    result = {\n        \"success\": bool(res.get(\"success\")) if isinstance(res, dict) else False,\n        \"result\": res.get(\"result\", res) if isinstance(res, dict) else res,\n        \"error\": res.get(\"error\", \"\") if isinstance(res, dict) else \"unexpected result\",\n    }\n    print(_json.dumps(result, indent=2, default=str))\n    return result\n\n_kw = {k: globals()[k] for k in ('target_id', 'disease_id') if k in globals()}\n_res = opentarget_get_associations(**_kw)\nglobals().update(_res if isinstance(_res, dict) else {'result': _res})\n",
+        "function_name": "opentarget_get_associations"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 328
+      }
+    },
+    {
+      "desc": "Literature query for the target's inhibitor evidence",
+      "id": "lit_query",
+      "params": {
+        "value": "CDK9 inhibitors"
+      },
+      "ref": "sys:data:string",
+      "title": "input_pubmed_query",
+      "kind": "tool",
+      "label": "input_pubmed_query",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 518
+      }
+    },
+    {
+      "desc": "Search PubMed for target validation literature",
+      "id": "pm_search",
+      "params": {
+        "code": "def pubmed_search(query='', max_results=10):\n    import json as _json\n    from app.routes.ai_chat_agent.bio_fetchers import execute_database_operation\n\n    kwargs = {}\n    kwargs[\"query\"] = query\n    kwargs[\"max_results\"] = int(max_results)\n\n    res = execute_database_operation(\"pubmed\", \"search\", **kwargs)\n    result = {\n        \"success\": bool(res.get(\"success\")) if isinstance(res, dict) else False,\n        \"result\": res.get(\"result\", res) if isinstance(res, dict) else res,\n        \"error\": res.get(\"error\", \"\") if isinstance(res, dict) else \"unexpected result\",\n    }\n    print(_json.dumps(result, indent=2, default=str))\n    return result\n\n_kw = {k: globals()[k] for k in ('query', 'max_results') if k in globals()}\n_res = pubmed_search(**_kw)\nglobals().update(_res if isinstance(_res, dict) else {'result': _res})\n",
+        "function_name": "pubmed_search",
+        "max_results": 20
+      },
+      "ref": "custom:node_955a6b37",
+      "title": "PubMed \u2014 Search",
+      "kind": "script",
+      "label": "PubMed \u2014 Search",
+      "origin": "custom:node_955a6b37",
+      "language": "python",
+      "in": [
+        {
+          "id": "query",
+          "name": "query",
+          "dtype": "string",
+          "description": "PubMed search query (e.g., \"BRCA1[Title] AND breast cancer\")",
+          "role": "param"
+        },
+        {
+          "id": "max_results",
+          "name": "max_results",
+          "dtype": "int",
+          "description": "Max number of results",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "bool",
+          "description": "Whether the query succeeded"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "Raw result payload from PubMed.search"
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "string",
+          "description": "Error message if the query failed"
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 656
+      }
+    },
+    {
+      "desc": "Fetch titles/abstracts for the retrieved PMIDs",
+      "id": "pm_fetch",
+      "ref": "custom:node_1f1756c0",
+      "title": "PubMed \u2014 Fetch Details",
+      "kind": "script",
+      "label": "PubMed \u2014 Fetch Details",
+      "origin": "custom:node_1f1756c0",
+      "language": "python",
+      "in": [
+        {
+          "id": "pmids",
+          "name": "pmids",
+          "dtype": "list",
+          "description": "pmids parameter",
+          "role": "data"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "bool",
+          "description": "Whether the query succeeded"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "Raw result payload from PubMed.fetch_details"
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "string",
+          "description": "Error message if the query failed"
+        }
+      ],
+      "params": {
+        "code": "def pubmed_fetch_details(pmids: list=''):\n    import json as _json\n    from app.routes.ai_chat_agent.bio_fetchers import execute_database_operation\n    def _as_list(v):\n        if isinstance(v, (list, tuple)):\n            return list(v)\n        s = str(v).strip()\n        if not s:\n            return []\n        if s.startswith(\"[\"):\n            return _json.loads(s)\n        return [x.strip() for x in s.split(\",\") if x.strip()]\n\n    kwargs = {}\n    kwargs[\"pmids\"] = _as_list(pmids)\n\n    res = execute_database_operation(\"pubmed\", \"fetch_details\", **kwargs)\n    result = {\n        \"success\": bool(res.get(\"success\")) if isinstance(res, dict) else False,\n        \"result\": res.get(\"result\", res) if isinstance(res, dict) else res,\n        \"error\": res.get(\"error\", \"\") if isinstance(res, dict) else \"unexpected result\",\n    }\n    print(_json.dumps(result, indent=2, default=str))\n    return result\n\n_kw = {k: globals()[k] for k in ('pmids',) if k in globals()}\n_res = pubmed_fetch_details(**_kw)\nglobals().update(_res if isinstance(_res, dict) else {'result': _res})\n",
+        "function_name": "pubmed_fetch_details"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 846
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "tgt_query.value",
+      "to": "ot_search.query"
+    },
+    {
+      "from": "ot_search.result",
+      "to": "ot_assoc.target_id"
+    },
+    {
+      "from": "lit_query.value",
+      "to": "pm_search.query"
+    },
+    {
+      "from": "pm_search.result",
+      "to": "pm_fetch.pmids"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

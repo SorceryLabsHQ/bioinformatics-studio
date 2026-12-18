@@ -1,0 +1,1 @@
+{"base_url": "https://api.iucnredlist.org/api/v4", "endpoints": [], "note": "IUCN Red List API requires an API key (token) we don't have — every call 401s. Report unavailable rather than retrying."}

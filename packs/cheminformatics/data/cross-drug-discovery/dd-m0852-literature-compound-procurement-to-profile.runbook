@@ -1,0 +1,616 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a24bea002d663ace",
+  "name": "dd-m0852-literature-compound-procurement-to-profile",
+  "meta": {
+    "created": "2026-12-06T15:12:36.397Z",
+    "modified": "2026-12-06T15:12:36.397Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Compound name to procure from the literature database",
+      "id": "cmpd_name",
+      "params": {
+        "value": "dinaciclib"
+      },
+      "ref": "sys:data:string",
+      "title": "input_compound_name",
+      "kind": "tool",
+      "label": "input_compound_name",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Search PubChem for the literature compound by name",
+      "id": "pc_search",
+      "ref": "custom:node_b7dc87f8",
+      "title": "PubChem \u2014 Search By Name",
+      "kind": "script",
+      "label": "PubChem \u2014 Search By Name",
+      "origin": "custom:node_b7dc87f8",
+      "language": "python",
+      "in": [
+        {
+          "id": "name",
+          "name": "name",
+          "dtype": "string",
+          "description": "name parameter",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "bool",
+          "description": "Whether the query succeeded"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "Raw result payload from PubChem.search_by_name"
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "string",
+          "description": "Error message if the query failed"
+        }
+      ],
+      "params": {
+        "code": "def pubchem_search_by_name(name=''):\n    import json as _json\n    from app.routes.ai_chat_agent.bio_fetchers import execute_database_operation\n\n    kwargs = {}\n    kwargs[\"name\"] = name\n\n    res = execute_database_operation(\"pubchem\", \"search_by_name\", **kwargs)\n    result = {\n        \"success\": bool(res.get(\"success\")) if isinstance(res, dict) else False,\n        \"result\": res.get(\"result\", res) if isinstance(res, dict) else res,\n        \"error\": res.get(\"error\", \"\") if isinstance(res, dict) else \"unexpected result\",\n    }\n    print(_json.dumps(result, indent=2, default=str))\n    return result\n\n_kw = {k: globals()[k] for k in ('name',) if k in globals()}\n_res = pubchem_search_by_name(**_kw)\nglobals().update(_res if isinstance(_res, dict) else {'result': _res})\n",
+        "function_name": "pubchem_search_by_name"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 138
+      }
+    },
+    {
+      "desc": "Fetch the full compound record by CID from the search hit",
+      "id": "pc_get",
+      "ref": "custom:node_012718cc",
+      "title": "PubChem \u2014 Get Compound",
+      "kind": "script",
+      "label": "PubChem \u2014 Get Compound",
+      "origin": "custom:node_012718cc",
+      "language": "python",
+      "in": [
+        {
+          "id": "cid",
+          "name": "cid",
+          "dtype": "int",
+          "description": "cid parameter",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "bool",
+          "description": "Whether the query succeeded"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "Raw result payload from PubChem.get_compound"
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "string",
+          "description": "Error message if the query failed"
+        }
+      ],
+      "params": {
+        "code": "def pubchem_get_compound(cid=0):\n    import json as _json\n    from app.routes.ai_chat_agent.bio_fetchers import execute_database_operation\n\n    kwargs = {}\n    kwargs[\"cid\"] = int(cid)\n\n    res = execute_database_operation(\"pubchem\", \"get_compound\", **kwargs)\n    result = {\n        \"success\": bool(res.get(\"success\")) if isinstance(res, dict) else False,\n        \"result\": res.get(\"result\", res) if isinstance(res, dict) else res,\n        \"error\": res.get(\"error\", \"\") if isinstance(res, dict) else \"unexpected result\",\n    }\n    print(_json.dumps(result, indent=2, default=str))\n    return result\n\n_kw = {k: globals()[k] for k in ('cid',) if k in globals()}\n_res = pubchem_get_compound(**_kw)\nglobals().update(_res if isinstance(_res, dict) else {'result': _res})\n",
+        "function_name": "pubchem_get_compound"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 328
+      }
+    },
+    {
+      "desc": "Parse the retrieved SMILES into a canonical molecule record",
+      "id": "smi2mol",
+      "params": {
+        "code": "def smiles_to_molecule(smiles=\"\", isomeric_smiles=True):\n    from rdkit import Chem\n    from rdkit.Chem import rdMolDescriptors\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Could not parse SMILES: {smiles}\")\n\n    try:\n        inchi = Chem.MolToInchi(mol)\n        inchikey = Chem.MolToInchiKey(mol)\n    except Exception:\n        inchi = \"\"\n        inchikey = \"\"\n\n    result = {\n        \"smiles\": Chem.MolToSmiles(mol, isomericSmiles=isomeric_smiles),\n        \"molblock\": Chem.MolToMolBlock(mol),\n        \"inchi\": inchi,\n        \"inchikey\": inchikey,\n        \"formula\": rdMolDescriptors.CalcMolFormula(mol),\n        \"num_atoms\": mol.GetNumAtoms(),\n        \"num_bonds\": mol.GetNumBonds(),\n        \"num_rings\": rdMolDescriptors.CalcNumRings(mol),\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "smiles_to_molecule",
+        "isomeric_smiles": true
+      },
+      "ref": "custom:node_e8ca61f1",
+      "title": "SMILES to Molecule",
+      "kind": "script",
+      "label": "SMILES to Molecule",
+      "origin": "custom:node_e8ca61f1",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES string of the molecule to parse",
+          "role": "param"
+        },
+        {
+          "id": "isomeric_smiles",
+          "name": "isomeric_smiles",
+          "dtype": "bool",
+          "description": "Keep stereochemistry in the output SMILES",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "Canonical SMILES of the molecule"
+        },
+        {
+          "id": "molblock",
+          "name": "molblock",
+          "dtype": "string",
+          "description": "MDL mol block (V2000) of the molecule"
+        },
+        {
+          "id": "inchi",
+          "name": "inchi",
+          "dtype": "string",
+          "description": "InChI identifier"
+        },
+        {
+          "id": "inchikey",
+          "name": "inchikey",
+          "dtype": "string",
+          "description": "InChIKey identifier"
+        },
+        {
+          "id": "formula",
+          "name": "formula",
+          "dtype": "string",
+          "description": "Molecular formula"
+        },
+        {
+          "id": "num_atoms",
+          "name": "num_atoms",
+          "dtype": "int",
+          "description": "Total number of atoms"
+        },
+        {
+          "id": "num_bonds",
+          "name": "num_bonds",
+          "dtype": "int",
+          "description": "Number of bonds"
+        },
+        {
+          "id": "num_rings",
+          "name": "num_rings",
+          "dtype": "int",
+          "description": "Number of rings (SSSR)"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 518
+      }
+    },
+    {
+      "desc": "Standardize the procured structure: strip salts, neutralize, canonicalize",
+      "id": "std_mol",
+      "params": {
+        "code": "def standardize_molecule(smiles=\"\", keep_largest_fragment=True, neutralize=True, canonical_tautomer=True, remove_stereo=False):\n    from rdkit import Chem\n    from rdkit.Chem.MolStandardize import rdMolStandardize\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    num_before = len(Chem.GetMolFrags(mol))\n    mol = rdMolStandardize.Cleanup(mol)\n    if keep_largest_fragment:\n        mol = rdMolStandardize.FragmentParent(mol)\n    if neutralize:\n        mol = rdMolStandardize.Uncharger().uncharge(mol)\n    if canonical_tautomer:\n        mol = rdMolStandardize.CanonicalTautomer(mol)\n    if remove_stereo:\n        Chem.RemoveStereochemistry(mol)\n\n    num_after = len(Chem.GetMolFrags(mol))\n    result = {\n        \"smiles\": Chem.MolToSmiles(mol),\n        \"molblock\": Chem.MolToMolBlock(mol),\n        \"num_fragments_before\": num_before,\n        \"fragments_removed\": num_before - num_after,\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "standardize_molecule",
+        "canonical_tautomer": false,
+        "keep_largest_fragment": true,
+        "neutralize": true,
+        "remove_stereo": false
+      },
+      "ref": "custom:node_50fc5483",
+      "title": "Standardize Molecule",
+      "kind": "script",
+      "label": "Standardize Molecule",
+      "origin": "custom:node_50fc5483",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule to standardize",
+          "role": "param"
+        },
+        {
+          "id": "keep_largest_fragment",
+          "name": "keep_largest_fragment",
+          "dtype": "bool",
+          "description": "Strip salts/solvents, keeping the largest organic fragment",
+          "role": "param"
+        },
+        {
+          "id": "neutralize",
+          "name": "neutralize",
+          "dtype": "bool",
+          "description": "Neutralize charges where possible",
+          "role": "param"
+        },
+        {
+          "id": "canonical_tautomer",
+          "name": "canonical_tautomer",
+          "dtype": "bool",
+          "description": "Pick the canonical tautomer",
+          "role": "param"
+        },
+        {
+          "id": "remove_stereo",
+          "name": "remove_stereo",
+          "dtype": "bool",
+          "description": "Remove all stereochemistry",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "Standardized canonical SMILES"
+        },
+        {
+          "id": "molblock",
+          "name": "molblock",
+          "dtype": "string",
+          "description": "Mol block of the standardized molecule"
+        },
+        {
+          "id": "num_fragments_before",
+          "name": "num_fragments_before",
+          "dtype": "int",
+          "description": "Number of disconnected fragments in the input"
+        },
+        {
+          "id": "fragments_removed",
+          "name": "fragments_removed",
+          "dtype": "int",
+          "description": "How many fragments were removed (salts/solvents)"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 864
+      }
+    },
+    {
+      "desc": "Compute 3D shape descriptors for the standardized lead",
+      "id": "desc3d",
+      "params": {
+        "code": "def calculate_3d_descriptors(smiles=\"\", random_seed=42, optimize=True):\n    from rdkit import Chem\n    from rdkit.Chem import AllChem, rdMolDescriptors\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n    mol = Chem.AddHs(mol)\n\n    params = AllChem.ETKDGv3()\n    params.randomSeed = int(random_seed)\n    if AllChem.EmbedMolecule(mol, params) != 0:\n        raise ValueError(\"3D embedding failed\")\n\n    if optimize:\n        if AllChem.MMFFHasAllMoleculeParams(mol):\n            AllChem.MMFFOptimizeMolecule(mol)\n        else:\n            AllChem.UFFOptimizeMolecule(mol)\n\n    descriptors_3d = {\n        \"PMI1\": rdMolDescriptors.CalcPMI1(mol),\n        \"PMI2\": rdMolDescriptors.CalcPMI2(mol),\n        \"PMI3\": rdMolDescriptors.CalcPMI3(mol),\n        \"NPR1\": rdMolDescriptors.CalcNPR1(mol),\n        \"NPR2\": rdMolDescriptors.CalcNPR2(mol),\n        \"Asphericity\": rdMolDescriptors.CalcAsphericity(mol),\n        \"Eccentricity\": rdMolDescriptors.CalcEccentricity(mol),\n        \"InertialShapeFactor\": rdMolDescriptors.CalcInertialShapeFactor(mol),\n        \"RadiusOfGyration\": rdMolDescriptors.CalcRadiusOfGyration(mol),\n        \"SpherocityIndex\": rdMolDescriptors.CalcSpherocityIndex(mol),\n        \"PBF\": rdMolDescriptors.CalcPBF(mol),\n    }\n    result = {\"descriptors_3d\": descriptors_3d, \"molblock_3d\": Chem.MolToMolBlock(mol)}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "calculate_3d_descriptors",
+        "optimize": true,
+        "random_seed": 42
+      },
+      "ref": "custom:node_ef3ecab5",
+      "title": "Calculate 3D Descriptors",
+      "kind": "script",
+      "label": "Calculate 3D Descriptors",
+      "origin": "custom:node_ef3ecab5",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        },
+        {
+          "id": "random_seed",
+          "name": "random_seed",
+          "dtype": "int",
+          "description": "Random seed for reproducible ETKDG embedding",
+          "role": "param"
+        },
+        {
+          "id": "optimize",
+          "name": "optimize",
+          "dtype": "bool",
+          "description": "Run MMFF (fallback UFF) geometry optimization after embedding",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "descriptors_3d",
+          "name": "descriptors_3d",
+          "dtype": "dict",
+          "description": "3D shape descriptors: PMI1-3, NPR1-2, asphericity, eccentricity, inertial shape factor, radius of gyration, spherocity index, PBF",
+          "fields": [
+            "PMI1",
+            "PMI2",
+            "PMI3",
+            "NPR1",
+            "NPR2",
+            "Asphericity",
+            "Eccentricity",
+            "InertialShapeFactor",
+            "RadiusOfGyration",
+            "SpherocityIndex",
+            "PBF"
+          ]
+        },
+        {
+          "id": "molblock_3d",
+          "name": "molblock_3d",
+          "dtype": "string",
+          "description": "Mol block with 3D coordinates"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 1106
+      }
+    },
+    {
+      "desc": "Predict ADMET endpoints for the procured compound",
+      "id": "admet_pred",
+      "params": {
+        "code": "def admet_predict(smiles=\"\", smiles_column=\"smiles\", num_workers=0, output_csv=\"\"):\n    import os\n    import pandas as pd\n    from admet_ai import ADMETModel\n\n    s = str(smiles).strip()\n    meta = None\n    if os.path.isfile(s):\n        t = pd.read_csv(s, sep=None, engine=\"python\")\n        if smiles_column not in t.columns:\n            raise ValueError(f\"column '{smiles_column}' not in {s}; have {list(t.columns)}\")\n        smi_list = [str(x) for x in t[smiles_column].tolist()]\n        meta = t.drop(columns=[smiles_column])\n    else:\n        smi_list = [x.strip() for x in s.replace(\"\\n\", \",\").split(\",\") if x.strip()]\n    if not smi_list:\n        raise ValueError(\"No SMILES provided\")\n\n    model = ADMETModel(num_workers=int(num_workers) or None)\n    df = model.predict(smiles=smi_list)\n    df = df.reset_index().rename(columns={df.index.name or \"index\": \"smiles\", \"index\": \"smiles\"})\n\n    if meta is not None and len(meta) == len(df):\n        df = pd.concat([meta, df], axis=1)\n\n    out_dir = os.path.dirname(os.path.abspath(s)) if os.path.isfile(s) else os.getcwd()\n    out_path = os.path.abspath(os.path.expanduser(str(output_csv).strip())) if str(output_csv).strip() else os.path.join(out_dir, \"admet_predictions.csv\")\n    df.to_csv(out_path, index=False)\n    print(f\"Saved full predictions to: {out_path}\")\n\n    result = {\"df\": df, \"num_molecules\": len(df), \"endpoints\": [c for c in df.columns if c != \"smiles\"], \"output_path\": out_path}\n    import json as _json\n    print(_json.dumps({k: (f\"{v.shape[0]}x{v.shape[1]}\" if k == \"df\" else v) for k, v in result.items()}, indent=2, default=str))\n    return result",
+        "function_name": "admet_predict",
+        "num_workers": 4,
+        "output_csv": "${WORKSPACE}/results/dd-m0852/admet_predictions.csv"
+      },
+      "ref": "custom:node_839b2250",
+      "title": "ADMET: Predict",
+      "kind": "script",
+      "label": "ADMET: Predict",
+      "origin": "custom:node_839b2250",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES list \u2014 comma/newline-separated string, or a path to a CSV/TSV file",
+          "role": "param"
+        },
+        {
+          "id": "smiles_column",
+          "name": "smiles_column",
+          "dtype": "string",
+          "description": "Column containing SMILES when smiles is a file path",
+          "role": "param"
+        },
+        {
+          "id": "num_workers",
+          "name": "num_workers",
+          "dtype": "int",
+          "description": "Parallel workers for featurization (0 = auto)",
+          "role": "param"
+        },
+        {
+          "id": "output_csv",
+          "name": "output_csv",
+          "dtype": "string",
+          "description": "Where to save the results CSV \u2014 empty = admet_predictions.csv next to the input file (or working dir)",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "df",
+          "name": "df",
+          "dtype": "table",
+          "description": "All ADMET endpoints, one row per molecule"
+        },
+        {
+          "id": "num_molecules",
+          "name": "num_molecules",
+          "dtype": "int",
+          "description": "Molecules predicted"
+        },
+        {
+          "id": "endpoints",
+          "name": "endpoints",
+          "dtype": "list",
+          "description": "Endpoint names in the output table"
+        },
+        {
+          "id": "output_path",
+          "name": "output_path",
+          "dtype": "file",
+          "description": "Absolute path of the saved results CSV"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 1296
+      }
+    },
+    {
+      "desc": "Screen the prediction against ADMET rules and flag liabilities",
+      "id": "admet_screen",
+      "params": {
+        "code": "def admet_screen(smiles=\"\", smiles_column=\"smiles\", fail_threshold=3, output_csv=\"\"):\n    import os\n    import pandas as pd\n    from admet_ai import ADMETModel\n\n    s = str(smiles).strip()\n    meta = None\n    if os.path.isfile(s):\n        t = pd.read_csv(s, sep=None, engine=\"python\")\n        if smiles_column not in t.columns:\n            raise ValueError(f\"column '{smiles_column}' not in {s}; have {list(t.columns)}\")\n        smi_list = [str(x) for x in t[smiles_column].tolist()]\n        meta = t.drop(columns=[smiles_column])\n    else:\n        smi_list = [x.strip() for x in s.replace(\"\\n\", \",\").split(\",\") if x.strip()]\n    if not smi_list:\n        raise ValueError(\"No SMILES provided\")\n\n    model = ADMETModel()\n    df = model.predict(smiles=smi_list)\n    df = df.reset_index().rename(columns={df.index.name or \"index\": \"smiles\", \"index\": \"smiles\"})\n\n    # Column names differ slightly across admet-ai versions \u2014 resolve defensively\n    def col(*names):\n        for n in names:\n            if n in df.columns:\n                return df[n].astype(float)\n        return None\n\n    flags = {}\n    def flag(name, series):\n        if series is not None:\n            flags[name] = series\n\n    flag(\"hERG\", col(\"hERG\", \"hERG_Karim\").gt(0.5) if col(\"hERG\", \"hERG_Karim\") is not None else None)\n    flag(\"DILI\", col(\"DILI\").gt(0.5) if col(\"DILI\") is not None else None)\n    flag(\"AMES\", col(\"AMES\").gt(0.5) if col(\"AMES\") is not None else None)\n    flag(\"ClinTox\", col(\"ClinTox\").gt(0.5) if col(\"ClinTox\") is not None else None)\n    flag(\"carcinogenic\", col(\"Carcinogens_Lagunin\").gt(0.5) if col(\"Carcinogens_Lagunin\") is not None else None)\n    flag(\"low_absorption\", col(\"HIA_Hou\").lt(0.5) if col(\"HIA_Hou\") is not None else None)\n    flag(\"poor_solubility\", col(\"Solubility_AqSolDB\").lt(-4) if col(\"Solubility_AqSolDB\") is not None else None)\n    flag(\"cyp3a4_inhibitor\", col(\"CYP3A4_Veith\").gt(0.5) if col(\"CYP3A4_Veith\") is not None else None)\n    flag(\"high_clearance\", col(\"Clearance_Microsome_AZ\", \"Clearance_Hepatocyte_AZ\").gt(0.5) if col(\"Clearance_Microsome_AZ\", \"Clearance_Hepatocyte_AZ\") is not None else None)\n\n    keep = [\"smiles\"] + [c for c in (\"HIA_Hou\", \"Solubility_AqSolDB\", \"Lipophilicity_AstraZeneca\", \"BBB_Martins\", \"Half_Life_Obach\") if c in df.columns]\n    out = df[keep].copy()\n    for name, s2 in flags.items():\n        out[name] = s2.values\n    out[\"risk_flags\"] = out[list(flags)].sum(axis=1) if flags else 0\n    thr = int(fail_threshold)\n    out[\"verdict\"] = out[\"risk_flags\"].map(lambda n: \"fail\" if n >= thr else (\"review\" if n > 0 else \"pass\"))\n\n    if meta is not None and len(meta) == len(out):\n        out = pd.concat([meta, out], axis=1)\n\n    out_dir = os.path.dirname(os.path.abspath(s)) if os.path.isfile(s) else os.getcwd()\n    out_path = os.path.abspath(os.path.expanduser(str(output_csv).strip())) if str(output_csv).strip() else os.path.join(out_dir, \"admet_screen.csv\")\n    out.to_csv(out_path, index=False)\n    print(f\"Saved screening table to: {out_path}\")\n\n    result = {\n        \"df\": out,\n        \"num_pass\": int((out.verdict == \"pass\").sum()),\n        \"num_review\": int((out.verdict == \"review\").sum()),\n        \"num_fail\": int((out.verdict == \"fail\").sum()),\n        \"output_path\": out_path,\n    }\n    import json as _json\n    print(_json.dumps({k: (f\"{v.shape[0]}x{v.shape[1]}\" if k == \"df\" else v) for k, v in result.items()}, indent=2, default=str))\n    return result",
+        "function_name": "admet_screen",
+        "fail_threshold": 1,
+        "output_csv": "${WORKSPACE}/results/dd-m0852/admet_flags.csv"
+      },
+      "ref": "custom:node_0e03dfeb",
+      "title": "ADMET: Screen & Flag",
+      "kind": "script",
+      "label": "ADMET: Screen & Flag",
+      "origin": "custom:node_0e03dfeb",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES list \u2014 comma/newline-separated string, or a path to a CSV/TSV file",
+          "role": "param"
+        },
+        {
+          "id": "smiles_column",
+          "name": "smiles_column",
+          "dtype": "string",
+          "description": "Column containing SMILES when smiles is a file path",
+          "role": "param"
+        },
+        {
+          "id": "fail_threshold",
+          "name": "fail_threshold",
+          "dtype": "int",
+          "description": "Flags at or above which the verdict is 'fail' instead of 'review'",
+          "role": "param"
+        },
+        {
+          "id": "output_csv",
+          "name": "output_csv",
+          "dtype": "string",
+          "description": "Where to save the screening CSV \u2014 empty = admet_screen.csv next to the input file (or working dir)",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "df",
+          "name": "df",
+          "dtype": "table",
+          "description": "Key endpoints + per-risk boolean flags + risk_flag count + verdict"
+        },
+        {
+          "id": "num_pass",
+          "name": "num_pass",
+          "dtype": "int",
+          "description": "Molecules with no flags"
+        },
+        {
+          "id": "num_review",
+          "name": "num_review",
+          "dtype": "int",
+          "description": "Molecules flagged but below fail threshold"
+        },
+        {
+          "id": "num_fail",
+          "name": "num_fail",
+          "dtype": "int",
+          "description": "Molecules at/above fail threshold"
+        },
+        {
+          "id": "output_path",
+          "name": "output_path",
+          "dtype": "file",
+          "description": "Absolute path of the saved screening CSV"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 1538
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "cmpd_name.value",
+      "to": "pc_search.name"
+    },
+    {
+      "from": "pc_search.result",
+      "to": "pc_get.cid"
+    },
+    {
+      "from": "pc_get.result",
+      "to": "smi2mol.smiles"
+    },
+    {
+      "from": "smi2mol.smiles",
+      "to": "std_mol.smiles"
+    },
+    {
+      "from": "std_mol.smiles",
+      "to": "desc3d.smiles"
+    },
+    {
+      "from": "std_mol.smiles",
+      "to": "admet_pred.smiles"
+    },
+    {
+      "from": "std_mol.smiles",
+      "to": "admet_screen.smiles"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

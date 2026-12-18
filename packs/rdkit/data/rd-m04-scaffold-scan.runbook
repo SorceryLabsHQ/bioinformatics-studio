@@ -1,0 +1,292 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a243f0081b128f1c",
+  "name": "rd-m04-scaffold-scan",
+  "meta": {
+    "created": "2026-12-05T02:02:13.915Z",
+    "modified": "2026-12-05T02:02:13.915Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Path to the 10-member benzamide analog series",
+      "id": "benz_path",
+      "ref": "sys:data:string",
+      "title": "benzamide_series_path",
+      "kind": "tool",
+      "label": "benzamide_series_path",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "${WORKSPACE}/data/rdkit-dataset/inputs/benzamide_series.smi"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Read the benzamide analog series",
+      "id": "read_series",
+      "ref": "custom:node_0fbab288",
+      "title": "Read Series",
+      "kind": "script",
+      "label": "Read Series",
+      "origin": "custom:node_0fbab288",
+      "language": "python",
+      "in": [
+        {
+          "id": "file_path",
+          "name": "file_path",
+          "dtype": "file",
+          "description": "Path to an .sdf/.sd, .smi, .csv or .tsv molecule file",
+          "role": "data"
+        },
+        {
+          "id": "smiles_column",
+          "name": "smiles_column",
+          "dtype": "string",
+          "description": "Header name of the SMILES column (CSV/TSV inputs)",
+          "role": "param"
+        },
+        {
+          "id": "name_column",
+          "name": "name_column",
+          "dtype": "string",
+          "description": "Header name of the name column (optional)",
+          "role": "param"
+        },
+        {
+          "id": "delimiter",
+          "name": "delimiter",
+          "dtype": "string",
+          "description": "Column delimiter override (e.g. ',' or tab); auto-detected from extension when empty",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "records",
+          "name": "records",
+          "dtype": "list",
+          "description": "List of record dicts: smiles + all properties from the file"
+        },
+        {
+          "id": "smiles_list",
+          "name": "smiles_list",
+          "dtype": "list",
+          "description": "Canonical SMILES for every record"
+        },
+        {
+          "id": "num_records",
+          "name": "num_records",
+          "dtype": "int",
+          "description": "Number of molecules read"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def read_molecule_file(file_path=\"\", smiles_column=\"smiles\", name_column=\"\", delimiter=\"\"):\n    import os\n    import csv\n    from rdkit import Chem\n\n    ext = os.path.splitext(file_path)[1].lower()\n    records = []\n\n    if ext in (\".sdf\", \".sd\"):\n        for mol in Chem.SDMolSupplier(file_path):\n            if mol is None:\n                continue\n            rec = mol.GetPropsAsDict()\n            rec[\"smiles\"] = Chem.MolToSmiles(mol)\n            rec[\"molblock\"] = Chem.MolToMolBlock(mol)\n            records.append(rec)\n    else:\n        with open(file_path, newline=\"\") as f:\n            lines = [ln for ln in f.read().splitlines() if ln.strip()]\n        if lines:\n            delim = delimiter\n            if not delim:\n                delim = \"\\t\" if ext == \".tsv\" else (\",\" if ext == \".csv\" else \" \")\n            if delim == \"\\\\t\":\n                delim = \"\\t\"\n            rows = list(csv.reader(lines, delimiter=delim))\n            header = None\n            if rows and smiles_column in [c.strip() for c in rows[0]]:\n                header = [c.strip() for c in rows[0]]\n                rows = rows[1:]\n            for row in rows:\n                if not row:\n                    continue\n                rec = {}\n                if header:\n                    rec = {header[i]: row[i] for i in range(min(len(header), len(row)))}\n                    smi = rec.get(smiles_column, row[0])\n                else:\n                    smi = row[0].strip()\n                    if len(row) > 1:\n                        rec[\"name\"] = row[1].strip()\n                mol = Chem.MolFromSmiles(smi)\n                if mol is None:\n                    continue\n                rec[\"smiles\"] = Chem.MolToSmiles(mol)\n                records.append(rec)\n\n    result = {\n        \"records\": records,\n        \"smiles_list\": [r[\"smiles\"] for r in records],\n        \"num_records\": len(records),\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "read_molecule_file"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Scan the series for the benzamide core pattern",
+      "id": "subsearch",
+      "ref": "custom:node_974d02f3",
+      "title": "Substructure Search",
+      "kind": "script",
+      "label": "Substructure Search",
+      "origin": "custom:node_974d02f3",
+      "language": "python",
+      "in": [
+        {
+          "id": "smarts",
+          "name": "smarts",
+          "dtype": "string",
+          "description": "SMARTS pattern to search for (SMILES fallback is tried automatically)",
+          "role": "param"
+        },
+        {
+          "id": "smiles_list",
+          "name": "smiles_list",
+          "dtype": "list",
+          "description": "SMILES to search",
+          "role": "data"
+        },
+        {
+          "id": "max_matches_per_mol",
+          "name": "max_matches_per_mol",
+          "dtype": "int",
+          "description": "Cap on match tuples per molecule",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "matches",
+          "name": "matches",
+          "dtype": "list",
+          "description": "Per-molecule dicts: smiles, num_matches, atom_indices"
+        },
+        {
+          "id": "num_matched",
+          "name": "num_matched",
+          "dtype": "int",
+          "description": "How many molecules contain the pattern"
+        },
+        {
+          "id": "match_smiles",
+          "name": "match_smiles",
+          "dtype": "list",
+          "description": "SMILES of matched molecules"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def substructure_search(smarts=\"\", smiles_list=[], max_matches_per_mol=1000):\n    from rdkit import Chem\n\n    patt = Chem.MolFromSmarts(smarts)\n    if patt is None:\n        patt = Chem.MolFromSmiles(smarts)\n    if patt is None:\n        raise ValueError(f\"Invalid pattern (SMARTS/SMILES): {smarts}\")\n\n    matches = []\n    for smi in smiles_list or []:\n        mol = Chem.MolFromSmiles(smi)\n        if mol is None:\n            continue\n        found = mol.GetSubstructMatches(patt, maxMatches=int(max_matches_per_mol))\n        if found:\n            matches.append({\n                \"smiles\": Chem.MolToSmiles(mol),\n                \"num_matches\": len(found),\n                \"atom_indices\": [list(m) for m in found],\n            })\n\n    result = {\n        \"matches\": matches,\n        \"num_matched\": len(matches),\n        \"match_smiles\": [m[\"smiles\"] for m in matches],\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "substructure_search",
+        "smarts": "NC(=O)c1ccccc1",
+        "max_matches_per_mol": 10
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Parent benzamide SMILES for scaffold extraction",
+      "id": "benzamide_smiles",
+      "ref": "sys:data:string",
+      "title": "benzamide_smiles",
+      "kind": "tool",
+      "label": "benzamide_smiles",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "O=C(N)c1ccccc1"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 138
+      }
+    },
+    {
+      "desc": "Extract the Murcko scaffold of the parent benzamide",
+      "id": "murcko",
+      "ref": "custom:node_d674c455",
+      "title": "Murcko Scaffold",
+      "kind": "script",
+      "label": "Murcko Scaffold",
+      "origin": "custom:node_d674c455",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        },
+        {
+          "id": "include_chirality",
+          "name": "include_chirality",
+          "dtype": "bool",
+          "description": "Keep stereochemistry in the scaffold SMILES",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "scaffold_smiles",
+          "name": "scaffold_smiles",
+          "dtype": "string",
+          "description": "Murcko (Bemis-Murcko) scaffold SMILES"
+        },
+        {
+          "id": "generic_scaffold_smiles",
+          "name": "generic_scaffold_smiles",
+          "dtype": "string",
+          "description": "Generic scaffold SMILES: all atoms C, all bonds single"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def murcko_scaffold(smiles=\"\", include_chirality=False):\n    from rdkit import Chem\n    from rdkit.Chem.Scaffolds import MurckoScaffold\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    scaffold = MurckoScaffold.GetScaffoldForMol(mol)\n    generic = MurckoScaffold.MakeScaffoldGeneric(scaffold) if scaffold.GetNumAtoms() else scaffold\n\n    result = {\n        \"scaffold_smiles\": Chem.MolToSmiles(scaffold, isomericSmiles=include_chirality),\n        \"generic_scaffold_smiles\": Chem.MolToSmiles(generic),\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "murcko_scaffold"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 216
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "benz_path.value",
+      "to": "read_series.file_path"
+    },
+    {
+      "from": "read_series.smiles_list",
+      "to": "subsearch.smiles_list"
+    },
+    {
+      "from": "benzamide_smiles.value",
+      "to": "murcko.smiles"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

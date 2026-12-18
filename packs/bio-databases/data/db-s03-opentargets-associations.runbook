@@ -1,0 +1,247 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a248a59e2889ee48",
+  "name": "db-s03-opentargets-associations",
+  "meta": {
+    "created": "2026-12-05T23:59:03.208Z",
+    "modified": "2026-12-05T23:59:03.208Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "id": "query_in",
+      "ref": "sys:data:string",
+      "title": "target_query",
+      "desc": "Disease/gene query for OpenTargets target search",
+      "params": {
+        "value": "BRCA1"
+      },
+      "kind": "tool",
+      "label": "target_query",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "pick_target",
+      "kind": "script",
+      "ref": "sys:script:python",
+      "label": "Pick Ensembl Target ID",
+      "params": {
+        "code": "def pick_target(result=None, success=None):\n    import json\n    tid = None\n    r = result\n    if isinstance(r, dict):\n        for key in (\"ensemblId\", \"id\", \"targetId\", \"hits\", \"data\"):\n            if key in r:\n                v = r[key]\n                if isinstance(v, str):\n                    tid = v\n                elif isinstance(v, list) and v:\n                    first = v[0]\n                    tid = first.get(\"ensemblId\") or first.get(\"id\") if isinstance(first, dict) else first\n                break\n    elif isinstance(r, list) and r:\n        first = r[0]\n        tid = first.get(\"ensemblId\") or first.get(\"id\") if isinstance(first, dict) else first\n    if not tid:\n        raise ValueError(f\"no target id found in search result: {json.dumps(result, default=str)[:200]}\")\n    out = {\"target_id\": tid, \"success\": bool(success)}\n    print(json.dumps(out, indent=2))\n    return out",
+        "function_name": "pick_target"
+      },
+      "tags": [],
+      "tunables": [],
+      "env": {},
+      "in": [
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "",
+          "role": "data"
+        },
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "any",
+          "description": "",
+          "role": "data"
+        }
+      ],
+      "out": [
+        {
+          "id": "target_id",
+          "name": "target_id",
+          "dtype": "string",
+          "description": ""
+        },
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "out",
+          "name": "out",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "description": "Adapter: extract the first Ensembl target id from the OpenTargets search result payload",
+      "title": "Pick Ensembl Target ID",
+      "language": "python",
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 0
+      }
+    },
+    {
+      "id": "search_ot",
+      "kind": "script",
+      "ref": "sys:script:python",
+      "label": "OpenTargets: Search Targets (direct GraphQL)",
+      "params": {
+        "code": "def opentarget_search(query=\"\", limit=5):\n    import json\n    import requests\n\n    gql = \"\"\"\n    query searchTargets($queryString: String!) {\n      search(queryString: $queryString) {\n        hits {\n          id\n          name\n          entity\n        }\n      }\n    }\n    \"\"\"\n    try:\n        r = requests.post(\n            \"https://api.platform.opentargets.org/api/v4/graphql\",\n            json={\"query\": gql, \"variables\": {\"queryString\": query}},\n            timeout=30,\n        )\n        data = r.json()\n    except Exception as e:\n        out = {\"success\": False, \"hits\": [], \"error\": str(e)[:300]}\n        print(json.dumps(out, indent=2))\n        return out\n    if data.get(\"errors\"):\n        out = {\"success\": False, \"hits\": [], \"error\": json.dumps(data[\"errors\"])[:300]}\n        print(json.dumps(out, indent=2))\n        return out\n    hits = ((data.get(\"data\") or {}).get(\"search\") or {}).get(\"hits\") or []\n    hits = hits[: int(limit)]\n    out = {\"success\": True, \"hits\": hits, \"error\": \"\"}\n    print(json.dumps({\"n_hits\": len(hits), \"first\": hits[:3]}, indent=2))\n    return out",
+        "function_name": "opentarget_search"
+      },
+      "tags": [],
+      "tunables": [],
+      "env": {},
+      "in": [
+        {
+          "id": "query",
+          "name": "query",
+          "dtype": "string",
+          "description": "",
+          "role": "param"
+        },
+        {
+          "id": "limit",
+          "name": "limit",
+          "dtype": "int",
+          "description": "",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "hits",
+          "name": "hits",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "out",
+          "name": "out",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "description": "Adapter: query the OpenTargets Platform GraphQL API directly \u2014 the pack node's fetcher sends a 'size' argument the API no longer accepts",
+      "title": "OpenTargets: Search Targets (direct GraphQL)",
+      "language": "python",
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 254
+      }
+    },
+    {
+      "id": "assoc_ot",
+      "kind": "script",
+      "ref": "sys:script:python",
+      "label": "OpenTargets: Get Associations (direct GraphQL)",
+      "params": {
+        "code": "def opentarget_associations(target_id=\"\"):\n    import json\n    import requests\n\n    gql = \"\"\"\n    query targetAssociations($ensemblId: String!) {\n      target(ensemblId: $ensemblId) {\n        id\n        approvedSymbol\n        associatedDiseases(page: {size: 10, index: 0}) {\n          count\n          rows {\n            disease {\n              id\n              name\n            }\n            score\n            datatypeScores {\n              id\n              score\n            }\n          }\n        }\n      }\n    }\n    \"\"\"\n    try:\n        r = requests.post(\n            \"https://api.platform.opentargets.org/api/v4/graphql\",\n            json={\"query\": gql, \"variables\": {\"ensemblId\": target_id}},\n            timeout=30,\n        )\n        data = r.json()\n    except Exception as e:\n        out = {\"success\": False, \"rows\": [], \"error\": str(e)[:300]}\n        print(json.dumps(out, indent=2))\n        return out\n    if data.get(\"errors\"):\n        out = {\"success\": False, \"rows\": [], \"error\": json.dumps(data[\"errors\"])[:300]}\n        print(json.dumps(out, indent=2))\n        return out\n    tgt = (data.get(\"data\") or {}).get(\"target\") or {}\n    assoc = tgt.get(\"associatedDiseases\") or {}\n    rows = assoc.get(\"rows\") or []\n    rows.sort(key=lambda x: -float(x.get(\"score\") or 0))\n    out = {\n        \"success\": True,\n        \"target\": tgt.get(\"approvedSymbol\") or tgt.get(\"id\"),\n        \"count\": assoc.get(\"count\"),\n        \"rows\": rows,\n        \"error\": \"\",\n    }\n    print(json.dumps({\"target\": out[\"target\"], \"count\": out[\"count\"], \"top3\": rows[:3]}, indent=2))\n    return out",
+        "function_name": "opentarget_associations"
+      },
+      "tags": [],
+      "tunables": [],
+      "env": {},
+      "in": [
+        {
+          "id": "target_id",
+          "name": "target_id",
+          "dtype": "string",
+          "description": "",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "success",
+          "name": "success",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "rows",
+          "name": "rows",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "error",
+          "name": "error",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "out",
+          "name": "out",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "description": "Adapter: fetch target-disease associations via the current OpenTargets GraphQL schema \u2014 the pack node's fetcher uses the removed 'diseaseAssociations' field",
+      "title": "OpenTargets: Get Associations (direct GraphQL)",
+      "language": "python",
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 534
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "query_in.value",
+      "to": "search_ot.query"
+    },
+    {
+      "from": "search_ot.hits",
+      "to": "pick_target.result"
+    },
+    {
+      "from": "search_ot.success",
+      "to": "pick_target.success"
+    },
+    {
+      "from": "pick_target.target_id",
+      "to": "assoc_ot.target_id"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

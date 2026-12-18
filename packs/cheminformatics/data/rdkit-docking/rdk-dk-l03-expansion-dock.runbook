@@ -1,0 +1,508 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a244044492162f9b",
+  "name": "rdk-dk-l03-expansion-dock",
+  "meta": {
+    "created": "2026-12-05T02:24:20.114Z",
+    "modified": "2026-12-05T02:24:20.114Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Enumerate naproxen tautomers (max 8) for expansion",
+      "id": "taut",
+      "ref": "custom:node_ace29388",
+      "kind": "script",
+      "title": "Enumerate Tautomers",
+      "label": "Enumerate Tautomers",
+      "origin": "custom:node_ace29388",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        },
+        {
+          "id": "max_tautomers",
+          "name": "max_tautomers",
+          "dtype": "int",
+          "description": "Maximum number of tautomers to enumerate",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "tautomers",
+          "name": "tautomers",
+          "dtype": "list",
+          "description": "SMILES of all tautomers found"
+        },
+        {
+          "id": "canonical_tautomer",
+          "name": "canonical_tautomer",
+          "dtype": "string",
+          "description": "Canonical tautomer SMILES"
+        },
+        {
+          "id": "num_tautomers",
+          "name": "num_tautomers",
+          "dtype": "int",
+          "description": "Number of tautomers found"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def enumerate_tautomers(smiles=\"\", max_tautomers=1000):\n    from rdkit import Chem\n    from rdkit.Chem.MolStandardize import rdMolStandardize\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    enumerator = rdMolStandardize.TautomerEnumerator()\n    enumerator.SetMaxTautomers(int(max_tautomers))\n    tauts = sorted({Chem.MolToSmiles(t) for t in enumerator.Enumerate(mol)})\n    canon = Chem.MolToSmiles(rdMolStandardize.CanonicalTautomer(mol))\n\n    result = {\"tautomers\": tauts, \"canonical_tautomer\": canon, \"num_tautomers\": len(tauts)}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "enumerate_tautomers",
+        "max_tautomers": 8
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Draw the tautomer expansion grid",
+      "id": "grid",
+      "ref": "custom:node_bd0d8fb9",
+      "kind": "script",
+      "title": "Draw Molecule Grid",
+      "label": "Draw Molecule Grid",
+      "origin": "custom:node_bd0d8fb9",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles_list",
+          "name": "smiles_list",
+          "dtype": "list",
+          "description": "SMILES to draw",
+          "role": "data"
+        },
+        {
+          "id": "output_path",
+          "name": "output_path",
+          "dtype": "file",
+          "description": "PNG destination path",
+          "role": "sink"
+        },
+        {
+          "id": "mols_per_row",
+          "name": "mols_per_row",
+          "dtype": "int",
+          "description": "Molecules per grid row",
+          "role": "param"
+        },
+        {
+          "id": "cell_width",
+          "name": "cell_width",
+          "dtype": "int",
+          "description": "Cell width in pixels",
+          "role": "param"
+        },
+        {
+          "id": "cell_height",
+          "name": "cell_height",
+          "dtype": "int",
+          "description": "Cell height in pixels",
+          "role": "param"
+        },
+        {
+          "id": "legends",
+          "name": "legends",
+          "dtype": "string",
+          "description": "Comma-separated captions, one per molecule",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "image_path",
+          "name": "image_path",
+          "dtype": "file",
+          "description": "Path of the grid PNG that was written"
+        },
+        {
+          "id": "num_drawn",
+          "name": "num_drawn",
+          "dtype": "int",
+          "description": "Number of molecules drawn"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def draw_molecule_grid(smiles_list=[], output_path=\"molecule_grid.png\", mols_per_row=4, cell_width=250, cell_height=200, legends=\"\"):\n    from rdkit import Chem\n    from rdkit.Chem import Draw\n\n    mols = []\n    for smi in smiles_list or []:\n        m = Chem.MolFromSmiles(smi)\n        if m is not None:\n            Draw.rdMolDraw2D.PrepareMolForDrawing(m)\n            mols.append(m)\n    if not mols:\n        raise ValueError(\"No valid molecules to draw\")\n\n    legends_list = [l.strip() for l in (legends or \"\").split(\",\") if l.strip()]\n    img = Draw.MolsToGridImage(\n        mols,\n        molsPerRow=int(mols_per_row),\n        subImgSize=(int(cell_width), int(cell_height)),\n        legends=legends_list[: len(mols)] or None,\n    )\n    img.save(output_path)\n\n    result = {\"image_path\": output_path, \"num_drawn\": len(mols)}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "draw_molecule_grid",
+        "output_path": "${WORKSPACE}/data/rdkit-docking-dataset/results/long/rdk-dk-l03-expansion-dock/tautomers.png"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Prepare naproxen parent to PDBQT",
+      "id": "preplig",
+      "ref": "custom:node_0492f960",
+      "kind": "script",
+      "title": "Docking: Prepare Ligand",
+      "label": "Docking: Prepare Ligand",
+      "origin": "custom:node_0492f960",
+      "language": "bash",
+      "in": [
+        {
+          "id": "CONDA_ENV",
+          "name": "CONDA_ENV",
+          "dtype": "any",
+          "description": "docking-biostudio \u2014 conda environment name",
+          "role": "data"
+        },
+        {
+          "id": "INPUT_FILE",
+          "name": "INPUT_FILE",
+          "dtype": "file",
+          "description": "out/rdkit/ligand.sdf \u2014 3D ligand file (sdf/mol/mol2, or pdbqt to pass through)",
+          "role": "data"
+        },
+        {
+          "id": "OUTPUT_PDBQT",
+          "name": "OUTPUT_PDBQT",
+          "dtype": "any",
+          "description": "out/docking/ligand.pdbqt \u2014 output PDBQT path",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "ligand_pdbqt",
+          "name": "ligand_pdbqt",
+          "dtype": "any",
+          "description": "out/docking/ligand.pdbqt \u2014 prepared ligand, feed to Vina Docking"
+        }
+      ],
+      "params": {
+        "code": "#!/bin/bash\nset -euo pipefail\n\n# Input variables (will become input handles)\nCONDA_ENV=\"${CONDA_ENV:-docking-biostudio}\"\nINPUT_FILE=\"\"\nOUTPUT_PDBQT=\"out/docking/ligand.pdbqt\"\n\n# Activate conda environment\nif command -v conda &>/dev/null; then\n    set +u\n    eval \"$(conda shell.bash hook)\"\n    conda activate \"$CONDA_ENV\"\n    set -u\n    echo \"Activated conda env: $CONDA_ENV\"\nelse\n    echo \"Conda not found - running in current environment\"\nfi\n\nif [ ! -f \"$INPUT_FILE\" ]; then\n    echo \"ERROR: ligand file not found: $INPUT_FILE\" >&2\n    exit 1\nfi\nmkdir -p \"$(dirname \"$OUTPUT_PDBQT\")\"\n\next=\"${INPUT_FILE##*.}\"\nif [ \"$ext\" = \"pdbqt\" ]; then\n    cp \"$INPUT_FILE\" \"$OUTPUT_PDBQT\"\n    echo \"Input already PDBQT - copied to $OUTPUT_PDBQT\"\nelse\n    mk_prepare_ligand.py -i \"$INPUT_FILE\" -o \"$OUTPUT_PDBQT\"\nfi\n\nif [ ! -s \"$OUTPUT_PDBQT\" ]; then\n    echo \"ERROR: ligand PDBQT was not produced\" >&2\n    exit 1\nfi\necho \"__BASH_OUTPUT__ ligand_pdbqt=$(realpath \"$OUTPUT_PDBQT\")\"\n",
+        "function_name": "docking_prepare_ligand",
+        "CONDA_ENV": "docking-biostudio",
+        "OUTPUT_PDBQT": "${WORKSPACE}/data/rdkit-docking-dataset/results/long/rdk-dk-l03-expansion-dock/naproxen.pdbqt"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 216
+      }
+    },
+    {
+      "desc": "Vina-dock naproxen into Mpro (exh 16)",
+      "id": "dock",
+      "ref": "custom:node_9de4eb2e",
+      "kind": "script",
+      "title": "Vina: Dock Ligand",
+      "label": "Vina: Dock Ligand",
+      "origin": "custom:node_9de4eb2e",
+      "language": "bash",
+      "in": [
+        {
+          "id": "CONDA_ENV",
+          "name": "CONDA_ENV",
+          "dtype": "any",
+          "description": "docking-biostudio \u2014 conda environment name",
+          "role": "data"
+        },
+        {
+          "id": "RECEPTOR_PDBQT",
+          "name": "RECEPTOR_PDBQT",
+          "dtype": "file",
+          "description": "out/docking/receptor.pdbqt \u2014 prepared rigid receptor",
+          "role": "data"
+        },
+        {
+          "id": "LIGAND_PDBQT",
+          "name": "LIGAND_PDBQT",
+          "dtype": "file",
+          "description": "out/docking/ligand.pdbqt \u2014 prepared ligand",
+          "role": "data"
+        },
+        {
+          "id": "BOX_CONFIG",
+          "name": "BOX_CONFIG",
+          "dtype": "dict",
+          "description": "out/docking/box.txt \u2014 box config (center_x/size_x lines); overrides CENTER/SIZE",
+          "role": "data"
+        },
+        {
+          "id": "CENTER",
+          "name": "CENTER",
+          "dtype": "any",
+          "description": "[15.1, 54.0, 17.1] \u2014 box centre (used only when BOX_CONFIG is empty)",
+          "role": "data"
+        },
+        {
+          "id": "BOX_SIZE",
+          "name": "BOX_SIZE",
+          "dtype": "int",
+          "description": "[22, 22, 22] \u2014 box size in \u00c5 (used only when BOX_CONFIG is empty)",
+          "role": "param"
+        },
+        {
+          "id": "SCORING_FUNCTION",
+          "name": "SCORING_FUNCTION",
+          "dtype": "any",
+          "description": "vina \u2014 vina | vinardo (vinardo often ranks better)",
+          "role": "data"
+        },
+        {
+          "id": "EXHAUSTIVENESS",
+          "name": "EXHAUSTIVENESS",
+          "dtype": "int",
+          "description": "8 \u2014 search thoroughness; 8 fast / 32+ publication-grade",
+          "role": "param"
+        },
+        {
+          "id": "N_POSES",
+          "name": "N_POSES",
+          "dtype": "int",
+          "description": "9 \u2014 maximum poses to report",
+          "role": "param"
+        },
+        {
+          "id": "ENERGY_RANGE",
+          "name": "ENERGY_RANGE",
+          "dtype": "float",
+          "description": "3.0 \u2014 max energy spread (kcal/mol) between best and worst reported pose",
+          "role": "param"
+        },
+        {
+          "id": "SEED",
+          "name": "SEED",
+          "dtype": "int",
+          "description": "0 \u2014 random seed (0 = auto/random; set a number for reproducible runs)",
+          "role": "param"
+        },
+        {
+          "id": "CPU",
+          "name": "CPU",
+          "dtype": "int",
+          "description": "0 \u2014 CPU cores (0 = use all available)",
+          "role": "param"
+        },
+        {
+          "id": "OUT_PDBQT",
+          "name": "OUT_PDBQT",
+          "dtype": "any",
+          "description": "out/docking/docked.pdbqt \u2014 docked poses output file",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "out_pdbqt",
+          "name": "out_pdbqt",
+          "dtype": "any",
+          "description": "out/docking/docked.pdbqt \u2014 docked poses (feed to Parse Vina Results / Poses to SDF)"
+        },
+        {
+          "id": "results",
+          "name": "results",
+          "dtype": "any",
+          "description": "[{\"pose\": 1, \"affinity\": -13.27, \"rmsd_lb\": 0.0, \"rmsd_ub\": 0.0}] \u2014 JSON pose table"
+        },
+        {
+          "id": "best_affinity",
+          "name": "best_affinity",
+          "dtype": "any",
+          "description": "-13.27 \u2014 best affinity in kcal/mol (more negative = stronger predicted binding)"
+        },
+        {
+          "id": "num_poses",
+          "name": "num_poses",
+          "dtype": "int",
+          "description": "9 \u2014 poses reported"
+        },
+        {
+          "id": "log_file",
+          "name": "log_file",
+          "dtype": "file",
+          "description": "out/docking/docked.log \u2014 full Vina log"
+        }
+      ],
+      "params": {
+        "code": "#!/bin/bash\nset -euo pipefail\n\n# Input variables (will become input handles)\nCONDA_ENV=\"${CONDA_ENV:-docking-biostudio}\"\nRECEPTOR_PDBQT=\"\"\nLIGAND_PDBQT=\"\"\nBOX_CONFIG=\"\"\nCENTER=\"\"\nBOX_SIZE=\"\"\nSCORING_FUNCTION=\"vina\"\nEXHAUSTIVENESS=8\nN_POSES=9\nENERGY_RANGE=3.0\nSEED=0\nCPU=0\nOUT_PDBQT=\"out/docking/docked.pdbqt\"\n\n# Activate conda environment\nif command -v conda &>/dev/null; then\n    set +u\n    eval \"$(conda shell.bash hook)\"\n    conda activate \"$CONDA_ENV\"\n    set -u\n    echo \"Activated conda env: $CONDA_ENV\"\nelse\n    echo \"Conda not found - running in current environment\"\nfi\n\nfor f in \"$RECEPTOR_PDBQT\" \"$LIGAND_PDBQT\"; do\n    if [ ! -f \"$f\" ]; then\n        echo \"ERROR: file not found: $f\" >&2\n        exit 1\n    fi\ndone\n\n# Resolve box: config file takes precedence, else explicit center/size lists\nCX=\"\"; CY=\"\"; CZ=\"\"; SX=\"\"; SY=\"\"; SZ=\"\"\nif [ -n \"$BOX_CONFIG\" ] && [ -f \"$BOX_CONFIG\" ]; then\n    CX=$(awk -F= '/center_x/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    CY=$(awk -F= '/center_y/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    CZ=$(awk -F= '/center_z/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    SX=$(awk -F= '/size_x/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    SY=$(awk -F= '/size_y/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    SZ=$(awk -F= '/size_z/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\nelif [ -n \"$CENTER\" ] && [ -n \"$BOX_SIZE\" ]; then\n    CSTR=$(echo \"$CENTER\" | tr -d '[]() ')\n    SSTR=$(echo \"$BOX_SIZE\" | tr -d '[]() ')\n    CX=$(echo \"$CSTR\" | cut -d, -f1); CY=$(echo \"$CSTR\" | cut -d, -f2); CZ=$(echo \"$CSTR\" | cut -d, -f3)\n    SX=$(echo \"$SSTR\" | cut -d, -f1); SY=$(echo \"$SSTR\" | cut -d, -f2); SZ=$(echo \"$SSTR\" | cut -d, -f3)\nfi\nif [ -z \"${CX:-}\" ] || [ -z \"${SX:-}\" ]; then\n    echo \"ERROR: no search box - provide BOX_CONFIG (box file) or CENTER + SIZE\" >&2\n    exit 1\nfi\necho \"Box: center=($CX,$CY,$CZ) size=($SX,$SY,$SZ)\"\n\nmkdir -p \"$(dirname \"$OUT_PDBQT\")\"\nLOG=\"${OUT_PDBQT%.pdbqt}.log\"\n\nVINAARGS=(--receptor \"$RECEPTOR_PDBQT\" --ligand \"$LIGAND_PDBQT\"\n          --center_x \"$CX\" --center_y \"$CY\" --center_z \"$CZ\"\n          --size_x \"$SX\" --size_y \"$SY\" --size_z \"$SZ\"\n          --scoring \"$SCORING_FUNCTION\" --exhaustiveness \"$EXHAUSTIVENESS\"\n          --num_modes \"$N_POSES\" --energy_range \"$ENERGY_RANGE\" --out \"$OUT_PDBQT\")\nif [ \"$CPU\" -gt 0 ] 2>/dev/null; then VINAARGS+=(--cpu \"$CPU\"); fi\nif [ \"$SEED\" -ne 0 ] 2>/dev/null; then VINAARGS+=(--seed \"$SEED\"); fi\n\necho \"Running: vina ${VINAARGS[*]}\"\nvina \"${VINAARGS[@]}\" | tee \"$LOG\"\n\nif [ ! -s \"$OUT_PDBQT\" ]; then\n    echo \"ERROR: Vina produced no poses\" >&2\n    exit 1\nfi\n\n# Parse the affinity table -> compact JSON\nRESULTS=\"[\"; BEST=\"\"; COUNT=0\nwhile read -r p a lb ub; do\n    [ -n \"${p:-}\" ] || continue\n    if [ \"$COUNT\" -gt 0 ]; then RESULTS+=\",\"; fi\n    RESULTS+=\"{\\\"pose\\\":$p,\\\"affinity\\\":$a,\\\"rmsd_lb\\\":$lb,\\\"rmsd_ub\\\":$ub}\"\n    if [ -z \"$BEST\" ]; then BEST=\"$a\"; fi\n    COUNT=$((COUNT + 1))\ndone < <(awk '/^[[:space:]]*[0-9]+[[:space:]]+-?[0-9]+(\\.[0-9]+)?[[:space:]]+[0-9]+(\\.[0-9]+)?[[:space:]]+[0-9]+(\\.[0-9]+)?[[:space:]]*$/{print $1,$2,$3,$4}' \"$LOG\")\nRESULTS+=\"]\"\n\necho \"\"\necho \"Best affinity: $BEST kcal/mol  ($COUNT poses)\"\necho \"__BASH_OUTPUT__ out_pdbqt=$(realpath \"$OUT_PDBQT\")\"\necho \"__BASH_OUTPUT__ results=$RESULTS\"\necho \"__BASH_OUTPUT__ best_affinity=$BEST\"\necho \"__BASH_OUTPUT__ num_poses=$COUNT\"\necho \"__BASH_OUTPUT__ log_file=$(realpath \"$LOG\")\"\n",
+        "function_name": "vina_dock_ligand",
+        "CONDA_ENV": "docking-biostudio",
+        "BOX_SIZE": 18,
+        "EXHAUSTIVENESS": 16,
+        "N_POSES": 9,
+        "CPU": 4,
+        "SEED": 42,
+        "OUT_PDBQT": "${WORKSPACE}/data/rdkit-docking-dataset/results/long/rdk-dk-l03-expansion-dock/naproxen_docked.pdbqt"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 268
+      }
+    },
+    {
+      "id": "in_taut_smiles",
+      "ref": "sys:data:string",
+      "title": "taut smiles",
+      "desc": "Input smiles for taut",
+      "kind": "tool",
+      "label": "taut smiles",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "COc1ccc2cc(C(C)C(=O)O)ccc2c1"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 782
+      }
+    },
+    {
+      "id": "in_preplig_INPUT_FILE",
+      "ref": "sys:data:string",
+      "title": "naproxen.sdf",
+      "desc": "Input INPUT_FILE for preplig",
+      "kind": "tool",
+      "label": "naproxen.sdf",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "${WORKSPACE}/data/docking-dataset/inputs/ligands/naproxen.sdf"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 920
+      }
+    },
+    {
+      "id": "in_dock_RECEPTOR_PDBQT",
+      "ref": "sys:data:string",
+      "title": "6lu7_protein.pdbqt",
+      "desc": "Input RECEPTOR_PDBQT for dock",
+      "kind": "tool",
+      "label": "6lu7_protein.pdbqt",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "${WORKSPACE}/data/rdkit-docking-dataset/inputs/receptors/6lu7_protein.pdbqt"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 1058
+      }
+    },
+    {
+      "id": "in_dock_CENTER",
+      "ref": "sys:data:list",
+      "title": "dock CENTER",
+      "desc": "Input CENTER for dock",
+      "kind": "tool",
+      "label": "dock CENTER",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "list"
+        }
+      ],
+      "params": {
+        "value": [
+          -11.751,
+          14.739,
+          65.402
+        ]
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 1196
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "taut.tautomers",
+      "to": "grid.smiles_list"
+    },
+    {
+      "from": "preplig.ligand_pdbqt",
+      "to": "dock.LIGAND_PDBQT"
+    },
+    {
+      "from": "in_taut_smiles.value",
+      "to": "taut.smiles"
+    },
+    {
+      "from": "in_preplig_INPUT_FILE.value",
+      "to": "preplig.INPUT_FILE"
+    },
+    {
+      "from": "in_dock_RECEPTOR_PDBQT.value",
+      "to": "dock.RECEPTOR_PDBQT"
+    },
+    {
+      "from": "in_dock_CENTER.value",
+      "to": "dock.CENTER"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

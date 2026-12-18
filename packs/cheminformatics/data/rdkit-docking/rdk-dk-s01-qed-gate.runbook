@@ -1,0 +1,327 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_1a244030d985dc805",
+  "name": "rdk-dk-s01-qed-gate",
+  "meta": {
+    "created": "2026-12-05T02:23:00.504Z",
+    "modified": "2026-12-05T02:23:00.504Z",
+    "author": "",
+    "tags": []
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "desc": "Parse diclofenac SMILES to RDKit mol + counts",
+      "id": "smi",
+      "ref": "custom:node_e8ca61f1",
+      "kind": "script",
+      "title": "SMILES to Molecule",
+      "label": "SMILES to Molecule",
+      "origin": "custom:node_e8ca61f1",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES string of the molecule to parse",
+          "role": "param"
+        },
+        {
+          "id": "isomeric_smiles",
+          "name": "isomeric_smiles",
+          "dtype": "bool",
+          "description": "Keep stereochemistry in the output SMILES",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "Canonical SMILES of the molecule"
+        },
+        {
+          "id": "molblock",
+          "name": "molblock",
+          "dtype": "string",
+          "description": "MDL mol block (V2000) of the molecule"
+        },
+        {
+          "id": "inchi",
+          "name": "inchi",
+          "dtype": "string",
+          "description": "InChI identifier"
+        },
+        {
+          "id": "inchikey",
+          "name": "inchikey",
+          "dtype": "string",
+          "description": "InChIKey identifier"
+        },
+        {
+          "id": "formula",
+          "name": "formula",
+          "dtype": "string",
+          "description": "Molecular formula"
+        },
+        {
+          "id": "num_atoms",
+          "name": "num_atoms",
+          "dtype": "int",
+          "description": "Total number of atoms"
+        },
+        {
+          "id": "num_bonds",
+          "name": "num_bonds",
+          "dtype": "int",
+          "description": "Number of bonds"
+        },
+        {
+          "id": "num_rings",
+          "name": "num_rings",
+          "dtype": "int",
+          "description": "Number of rings (SSSR)"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def smiles_to_molecule(smiles=\"\", isomeric_smiles=True):\n    from rdkit import Chem\n    from rdkit.Chem import rdMolDescriptors\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Could not parse SMILES: {smiles}\")\n\n    try:\n        inchi = Chem.MolToInchi(mol)\n        inchikey = Chem.MolToInchiKey(mol)\n    except Exception:\n        inchi = \"\"\n        inchikey = \"\"\n\n    result = {\n        \"smiles\": Chem.MolToSmiles(mol, isomericSmiles=isomeric_smiles),\n        \"molblock\": Chem.MolToMolBlock(mol),\n        \"inchi\": inchi,\n        \"inchikey\": inchikey,\n        \"formula\": rdMolDescriptors.CalcMolFormula(mol),\n        \"num_atoms\": mol.GetNumAtoms(),\n        \"num_bonds\": mol.GetNumBonds(),\n        \"num_rings\": rdMolDescriptors.CalcNumRings(mol),\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "smiles_to_molecule"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "desc": "QED + Lipinski/Veber scoring for diclofenac",
+      "id": "qed",
+      "ref": "custom:node_4636bf69",
+      "kind": "script",
+      "title": "Drug Likeness Score",
+      "label": "Drug Likeness Score",
+      "origin": "custom:node_4636bf69",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "drug_likeness",
+          "name": "drug_likeness",
+          "dtype": "dict",
+          "description": "QED score + its component properties + Lipinski RO5 and Veber violation counts with pass flags",
+          "fields": [
+            "QED",
+            "MW",
+            "ALOGP",
+            "HBA",
+            "HBD",
+            "PSA",
+            "ROTB",
+            "AROM",
+            "ALERTS",
+            "LipinskiViolations",
+            "LipinskiPass",
+            "VeberViolations",
+            "VeberPass"
+          ]
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def drug_likeness(smiles=\"\"):\n    from rdkit import Chem\n    from rdkit.Chem import QED, rdMolDescriptors\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    props = QED.properties(mol)  # MW, ALOGP, HBA, HBD, PSA, ROTB, AROM, ALERTS\n    lipinski_violations = (\n        int(props.MW > 500)\n        + int(props.ALOGP > 5)\n        + int(props.HBD > 5)\n        + int(props.HBA > 10)\n    )\n    tpsa = rdMolDescriptors.CalcTPSA(mol)\n    veber_violations = int(tpsa > 140) + int(props.ROTB > 10)\n\n    drug_likeness = {\n        \"QED\": QED.qed(mol),\n        \"MW\": props.MW,\n        \"ALOGP\": props.ALOGP,\n        \"HBA\": props.HBA,\n        \"HBD\": props.HBD,\n        \"PSA\": props.PSA,\n        \"ROTB\": props.ROTB,\n        \"AROM\": props.AROM,\n        \"ALERTS\": props.ALERTS,\n        \"LipinskiViolations\": lipinski_violations,\n        \"LipinskiPass\": lipinski_violations == 0,\n        \"VeberViolations\": veber_violations,\n        \"VeberPass\": veber_violations == 0,\n    }\n    result = {\"drug_likeness\": drug_likeness}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "drug_likeness"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 346
+      }
+    },
+    {
+      "desc": "PAINS/BRENK/NIH/ZINC alert screen for diclofenac",
+      "id": "pains",
+      "ref": "custom:node_2c13c464",
+      "kind": "script",
+      "title": "Screen Filter Catalogs",
+      "label": "Screen Filter Catalogs",
+      "origin": "custom:node_2c13c464",
+      "language": "python",
+      "in": [
+        {
+          "id": "smiles",
+          "name": "smiles",
+          "dtype": "string",
+          "description": "SMILES of the molecule to screen",
+          "role": "param"
+        },
+        {
+          "id": "catalogs",
+          "name": "catalogs",
+          "dtype": "string",
+          "description": "Comma-separated catalogs: PAINS, PAINS_A/B/C, BRENK, NIH, ZINC, CHEMBL or ALL",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "flags",
+          "name": "flags",
+          "dtype": "list",
+          "description": "Matched structural alerts: {catalog, description}"
+        },
+        {
+          "id": "num_flags",
+          "name": "num_flags",
+          "dtype": "int",
+          "description": "Number of alerts matched"
+        },
+        {
+          "id": "passed",
+          "name": "passed",
+          "dtype": "bool",
+          "description": "True when no structural alert matched"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def screen_filters(smiles=\"\", catalogs=\"PAINS,BRENK,NIH,ZINC\"):\n    from rdkit import Chem\n    from rdkit.Chem.FilterCatalog import FilterCatalog, FilterCatalogParams\n\n    catalog_map = {\n        \"PAINS\": FilterCatalogParams.FilterCatalogs.PAINS,\n        \"PAINS_A\": FilterCatalogParams.FilterCatalogs.PAINS_A,\n        \"PAINS_B\": FilterCatalogParams.FilterCatalogs.PAINS_B,\n        \"PAINS_C\": FilterCatalogParams.FilterCatalogs.PAINS_C,\n        \"BRENK\": FilterCatalogParams.FilterCatalogs.BRENK,\n        \"NIH\": FilterCatalogParams.FilterCatalogs.NIH,\n        \"ZINC\": FilterCatalogParams.FilterCatalogs.ZINC,\n        \"CHEMBL\": FilterCatalogParams.FilterCatalogs.CHEMBL,\n        \"ALL\": FilterCatalogParams.FilterCatalogs.ALL,\n    }\n\n    mol = Chem.MolFromSmiles(smiles)\n    if mol is None:\n        raise ValueError(f\"Invalid SMILES: {smiles}\")\n\n    params = FilterCatalogParams()\n    selected = [c.strip().upper() for c in (catalogs or \"PAINS\").split(\",\") if c.strip()]\n    for name in selected:\n        if name not in catalog_map:\n            raise ValueError(f\"Unknown catalog: {name}. Valid: {sorted(catalog_map)}\")\n        params.AddCatalog(catalog_map[name])\n\n    catalog = FilterCatalog(params)\n    flags = []\n    for match in catalog.GetMatches(mol):\n        try:\n            scope = match.GetProp(\"Scope\")\n        except Exception:\n            scope = \"\"\n        try:\n            desc = match.GetDescription()\n        except Exception:\n            desc = \"\"\n        flags.append({\"catalog\": scope, \"description\": desc})\n\n    result = {\"flags\": flags, \"num_flags\": len(flags), \"passed\": len(flags) == 0}\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "screen_filters",
+        "catalogs": "PAINS,BRENK,NIH,ZINC"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 510
+      }
+    },
+    {
+      "id": "in_smi_smiles",
+      "ref": "sys:data:string",
+      "title": "smi smiles",
+      "desc": "Input smiles for smi",
+      "kind": "tool",
+      "label": "smi smiles",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "O=C(O)Cc1ccccc1Nc1c(Cl)cccc1Cl"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 790
+      }
+    },
+    {
+      "id": "in_qed_smiles",
+      "ref": "sys:data:string",
+      "title": "qed smiles",
+      "desc": "Input smiles for qed",
+      "kind": "tool",
+      "label": "qed smiles",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "O=C(O)Cc1ccccc1Nc1c(Cl)cccc1Cl"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 928
+      }
+    },
+    {
+      "id": "in_pains_smiles",
+      "ref": "sys:data:string",
+      "title": "pains smiles",
+      "desc": "Input smiles for pains",
+      "kind": "tool",
+      "label": "pains smiles",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "O=C(O)Cc1ccccc1Nc1c(Cl)cccc1Cl"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 1066
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "in_smi_smiles.value",
+      "to": "smi.smiles"
+    },
+    {
+      "from": "in_qed_smiles.value",
+      "to": "qed.smiles"
+    },
+    {
+      "from": "in_pains_smiles.value",
+      "to": "pains.smiles"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag"
+  }
+}

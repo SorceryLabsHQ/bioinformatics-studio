@@ -1,0 +1,1 @@
+{"base_url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils", "endpoints": ["/esearch.fcgi?db=clinvar&term={term}&retmode=json", "/esummary.fcgi?db=clinvar&id={ids}&retmode=json", "/efetch.fcgi?db=clinvar&id={ids}&retmode=xml"], "note": "ClinVar via NCBI E-utilities (db=clinvar) — term 'rs429358' or 'BRCA1[gene]' → esummary for clinical significance, review status, conditions."}

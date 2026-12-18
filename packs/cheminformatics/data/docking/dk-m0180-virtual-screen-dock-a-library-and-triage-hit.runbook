@@ -1,0 +1,901 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "rb_708dda33da794031",
+  "name": "dk-m0180-virtual-screen-dock-a-library-and-triage-hit",
+  "meta": {
+    "created": "2026-12-06T02:20:46.000Z",
+    "modified": "2026-12-06T02:20:46.000Z",
+    "author": "",
+    "tags": [
+      "docking",
+      "vina",
+      "virtual-screen",
+      "medium"
+    ]
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "id": "in_pdb",
+      "ref": "sys:data:string",
+      "title": "pdb_id",
+      "desc": "Input: PDB ID of the screen target (1ERE)",
+      "kind": "tool",
+      "label": "pdb_id",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "1ERE"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "in_lib",
+      "ref": "sys:data:string",
+      "title": "focus_set.sdf",
+      "desc": "Input: screening library SDF (demo focus set stands in for the full screen)",
+      "kind": "tool",
+      "label": "focus_set.sdf",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "${WORKSPACE}/data/docking-dataset/inputs/ligands/focus_set.sdf"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "in_boxref",
+      "ref": "sys:data:string",
+      "title": "box_reference.sdf",
+      "desc": "Input: reference ligand SDF defining the search box center (aspirin.sdf)",
+      "kind": "tool",
+      "label": "box_reference.sdf",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "${WORKSPACE}/data/docking-dataset/inputs/ligands/aspirin.sdf"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "in_pdbqt_dir",
+      "ref": "sys:data:string",
+      "title": "pdbqt_focus",
+      "desc": "Input: directory of prepared ligand PDBQTs for batch docking",
+      "kind": "tool",
+      "label": "pdbqt_focus",
+      "language": "",
+      "in": [],
+      "out": [
+        {
+          "id": "value",
+          "dtype": "string"
+        }
+      ],
+      "params": {
+        "value": "${WORKSPACE}/data/docking-dataset/inputs/ligands/pdbqt_focus"
+      },
+      "type": "tool",
+      "ui": {
+        "output_open": true,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "fetch",
+      "ref": "custom:node_87a419b6",
+      "desc": "Fetch SARS-CoV-2 Mpro 6LU7 from RCSB as PDB, waters stripped",
+      "kind": "script",
+      "title": "PDB: Fetch Structure by ID",
+      "label": "PDB: Fetch Structure by ID",
+      "origin": "custom:node_87a419b6",
+      "language": "python",
+      "in": [
+        {
+          "id": "pdb_id",
+          "name": "pdb_id",
+          "dtype": "string",
+          "description": "1iep \u2014 4-letter RCSB PDB identifier",
+          "role": "param"
+        },
+        {
+          "id": "output_dir",
+          "name": "output_dir",
+          "dtype": "string",
+          "description": "data/receptors \u2014 directory to download into",
+          "role": "sink"
+        },
+        {
+          "id": "file_format",
+          "name": "file_format",
+          "dtype": "string",
+          "description": "pdb \u2014 pdb | cif (mmCIF)",
+          "role": "param"
+        },
+        {
+          "id": "remove_water",
+          "name": "remove_water",
+          "dtype": "bool",
+          "description": "true \u2014 strip HOH/WAT waters (PDB format only); crystal ligands/ions are kept",
+          "role": "param"
+        }
+      ],
+      "out": [
+        {
+          "id": "structure_file",
+          "name": "structure_file",
+          "dtype": "file",
+          "description": "data/receptors/1iep.pdb \u2014 downloaded structure file"
+        },
+        {
+          "id": "pdb_id",
+          "name": "pdb_id",
+          "dtype": "string",
+          "description": "1IEP \u2014 normalized PDB identifier"
+        },
+        {
+          "id": "ngl_structure",
+          "name": "ngl_structure",
+          "dtype": "dict",
+          "description": "{\"file_path\": \".../1iep.pdb\", \"file_type\": \"pdb\", \"representation\": \"cartoon\"} \u2014 connect directly to NGL Viewer 'structures' input"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def fetch_pdb(pdb_id=\"1iep\", output_dir=\"data/receptors\", file_format=\"pdb\", remove_water=False):\n    import os, json, urllib.request\n\n    pid = str(pdb_id).strip().upper()\n    fmt = str(file_format).strip().lower()\n    if not pid:\n        raise ValueError(\"pdb_id is required, e.g. '1iep'\")\n    if fmt not in (\"pdb\", \"cif\"):\n        raise ValueError(\"file_format must be 'pdb' or 'cif'\")\n\n    os.makedirs(output_dir, exist_ok=True)\n    out_path = os.path.abspath(os.path.join(output_dir, pid.lower() + \".\" + fmt))\n    url = \"https://files.rcsb.org/download/%s.%s\" % (pid, fmt)\n    print(\"Downloading %s -> %s\" % (url, out_path))\n    try:\n        urllib.request.urlretrieve(url, out_path)\n    except Exception as e:\n        raise RuntimeError(\"Download failed for PDB '%s': %s\" % (pid, e))\n    if not os.path.getsize(out_path):\n        try:\n            os.remove(out_path)\n        except OSError:\n            pass\n        raise RuntimeError(\"Downloaded file is empty - check the PDB ID\")\n\n    if remove_water and fmt == \"pdb\":\n        kept = [l for l in open(out_path)\n                if not (l.startswith(\"HETATM\") and l[17:20].strip() in (\"HOH\", \"WAT\"))]\n        with open(out_path, \"w\") as fh:\n            fh.writelines(kept)\n        print(\"Removed water molecules (HOH/WAT)\")\n\n    result = {\n        \"structure_file\": out_path,\n        \"pdb_id\": pid,\n        \"ngl_structure\": {\n            \"file_path\": out_path,\n            \"file_type\": fmt,\n            \"representation\": \"cartoon\",\n            \"name\": pid,\n        },\n    }\n    print(json.dumps(result, indent=2, default=str))\n    return result\n",
+        "function_name": "fetch_pdb",
+        "file_format": "pdb",
+        "remove_water": true,
+        "output_dir": "${WORKSPACE}/data/docking-dataset/results/medium/T0180/receptor_pdb"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 300,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Prepare rigid receptor PDBQT from 6LU7",
+      "id": "preprec",
+      "params": {
+        "code": "#!/bin/bash\nset -euo pipefail\n\n# Input variables (will become input handles)\nCONDA_ENV=\"${CONDA_ENV:-docking-biostudio}\"\nRECEPTOR_PDB=\"\"\nOUTPUT_PREFIX=\"out/docking/receptor\"\nBOX_ENVELOPING=\"\"\nPADDING=5.0\nCENTER=\"\"\nBOX_SIZE=\"\"\nFLEX_RESIDUES=\"\"\nALLOW_BAD_RES=\"true\"\n\n# Activate conda environment\nif command -v conda &>/dev/null; then\n    set +u\n    eval \"$(conda shell.bash hook)\"\n    conda activate \"$CONDA_ENV\"\n    set -u\n    echo \"Activated conda env: $CONDA_ENV\"\nelse\n    echo \"Conda not found - running in current environment\"\nfi\n\nif [ ! -f \"$RECEPTOR_PDB\" ]; then\n    echo \"ERROR: receptor PDB not found: $RECEPTOR_PDB\" >&2\n    exit 1\nfi\nmkdir -p \"$(dirname \"$OUTPUT_PREFIX\")\"\n\nCMD=(mk_prepare_receptor.py -i \"$RECEPTOR_PDB\" -o \"$OUTPUT_PREFIX\" -p -v)\nif [ \"$ALLOW_BAD_RES\" = \"true\" ]; then\n    # flag name varies by meeko version: -x/--delete_bad_res (>=0.8) or -a/--allow_bad_res (0.5-0.7);\\n    # match the flag token exactly so --delete_bad_res_from_box_radius does not fool the check\n    MKHELP=\"$(mk_prepare_receptor.py --help 2>&1 || true)\"\n    if echo \"$MKHELP\" | grep -qE -- '--delete_bad_res([[:space:]]|$)'; then CMD+=(-x);\n    elif echo \"$MKHELP\" | grep -qE -- '--allow_bad_res([[:space:]]|$)'; then CMD+=(-a);\n    else echo \"WARNING: this meeko has no bad-residue flag; template failures will abort\" >&2; fi\nfi\nif [ -n \"$BOX_ENVELOPING\" ]; then\n    if [ ! -f \"$BOX_ENVELOPING\" ]; then\n        echo \"ERROR: box_enveloping ligand file not found: $BOX_ENVELOPING\" >&2\n        exit 1\n    fi\n    CMD+=(--box_enveloping \"$BOX_ENVELOPING\" --padding \"$PADDING\")\nelif [ -n \"$CENTER\" ] && [ -n \"$BOX_SIZE\" ]; then\n    # explicit box (needed e.g. for flexible residues without a reference ligand)\n    CSTR=$(echo \"$CENTER\" | tr -d '[]()' | tr ',' ' ')\n    SSTR=$(echo \"$BOX_SIZE\" | tr -d '[]()' | tr ',' ' ')\n    read -r CX CY CZ <<< \"$CSTR\"; read -r SX SY SZ <<< \"$SSTR\"\n    CMD+=(--box_center \"$CX\" \"$CY\" \"$CZ\" --box_size \"$SX\" \"$SY\" \"$SZ\")\nfi\nif [ -n \"$FLEX_RESIDUES\" ]; then\n    if [ -z \"$BOX_ENVELOPING\" ] && [ -z \"${CENTER:-}\" ]; then\n        echo \"ERROR: FLEX_RESIDUES needs a box - set BOX_ENVELOPING or CENTER+SIZE\" >&2\n        exit 1\n    fi\n    # normalize \"A:315,A:286\" / \"A:315 A:286\" -> meeko format \"A:315,286\"\n    FLEX_STR=\"\"; LASTCH=\"\"; CUR=\"\"\n    for t in $(echo \"$FLEX_RESIDUES\" | tr ',' ' '); do\n        if [[ \"$t\" == *:* ]]; then\n            [ -n \"$CUR\" ] && FLEX_STR+=\"${LASTCH}:${CUR},\"\n            LASTCH=\"${t%%:*}\"; CUR=\"${t##*:}\"\n        else\n            CUR+=\",$t\"\n        fi\n    done\n    [ -n \"$CUR\" ] && FLEX_STR+=\"${LASTCH}:${CUR}\"\n    FLEX_STR=\"${FLEX_STR%,}\"\n    echo \"Flexible residues (meeko format): $FLEX_STR\"\n    CMD+=(-f \"$FLEX_STR\")\nfi\n\necho \"Running: ${CMD[*]}\"\n\"${CMD[@]}\" 2>&1   # merge stderr so meeko's actual error reaches the node stdout log\n\nif [ -n \"$FLEX_RESIDUES\" ]; then\n    RIGID=\"${OUTPUT_PREFIX}_rigid.pdbqt\"\n    FLEX=\"${OUTPUT_PREFIX}_flex.pdbqt\"\n    [ -f \"$FLEX\" ] || FLEX=\"\"\nelse\n    RIGID=\"${OUTPUT_PREFIX}.pdbqt\"\n    FLEX=\"\"\nfi\nif [ ! -f \"$RIGID\" ]; then\n    echo \"ERROR: receptor PDBQT was not produced\" >&2\n    exit 1\nfi\n\nBOXTXT=\"\"\nBOXPDB=\"\"\nNGL=\"\"\nif [ -f \"${OUTPUT_PREFIX}.box.txt\" ]; then\n    BOXTXT=\"$(realpath \"${OUTPUT_PREFIX}.box.txt\")\"\n    BOXPDB=\"$(realpath \"${OUTPUT_PREFIX}.box.pdb\")\"\n    NGL=\"{\\\"file_path\\\":\\\"$BOXPDB\\\",\\\"file_type\\\":\\\"pdb\\\",\\\"representation\\\":\\\"line\\\",\\\"name\\\":\\\"docking box\\\",\\\"options\\\":{\\\"colorScheme\\\":\\\"uniform\\\",\\\"colorValue\\\":\\\"yellow\\\"}}\"\n    echo \"Auto box: $(tr '\\n' ' ' < \"${OUTPUT_PREFIX}.box.txt\")\"\nfi\n\necho \"__BASH_OUTPUT__ receptor_pdbqt=$(realpath \"$RIGID\")\"\necho \"__BASH_OUTPUT__ flex_pdbqt=$FLEX\"\necho \"__BASH_OUTPUT__ box_file=$BOXTXT\"\necho \"__BASH_OUTPUT__ box_pdb=$BOXPDB\"\necho \"__BASH_OUTPUT__ ngl_structure=$NGL\"\n",
+        "function_name": "docking_prepare_receptor",
+        "BOX_SIZE": 18,
+        "CONDA_ENV": "docking-biostudio",
+        "OUTPUT_PREFIX": "${WORKSPACE}/data/docking-dataset/results/medium/T0180/receptor",
+        "PADDING": 5
+      },
+      "ref": "custom:node_ee9234e6",
+      "title": "Docking: Prepare Receptor",
+      "kind": "script",
+      "label": "Docking: Prepare Receptor",
+      "origin": "custom:node_ee9234e6",
+      "language": "bash",
+      "in": [
+        {
+          "id": "CONDA_ENV",
+          "name": "CONDA_ENV",
+          "dtype": "any",
+          "description": "docking-biostudio \u2014 conda environment name",
+          "role": "data"
+        },
+        {
+          "id": "RECEPTOR_PDB",
+          "name": "RECEPTOR_PDB",
+          "dtype": "file",
+          "description": "data/receptors/1iep.pdb \u2014 receptor structure (PDB, ideally already protonated)",
+          "role": "data"
+        },
+        {
+          "id": "OUTPUT_PREFIX",
+          "name": "OUTPUT_PREFIX",
+          "dtype": "string",
+          "description": "out/docking/receptor \u2014 output prefix; writes <prefix>.pdbqt (+ .box.txt/.box.pdb when boxing)",
+          "role": "sink"
+        },
+        {
+          "id": "BOX_ENVELOPING",
+          "name": "BOX_ENVELOPING",
+          "dtype": "file",
+          "description": "data/1iep_ligand.sdf \u2014 optional reference ligand: auto-compute the search box around it",
+          "role": "data"
+        },
+        {
+          "id": "PADDING",
+          "name": "PADDING",
+          "dtype": "float",
+          "description": "5.0 \u2014 \u00c5 padding around the ligand when BOX_ENVELOPING is set",
+          "role": "param"
+        },
+        {
+          "id": "CENTER",
+          "name": "CENTER",
+          "dtype": "any",
+          "description": "[15.1, 54.0, 17.1] \u2014 explicit box centre (alternative to BOX_ENVELOPING)",
+          "role": "data"
+        },
+        {
+          "id": "BOX_SIZE",
+          "name": "BOX_SIZE",
+          "dtype": "int",
+          "description": "[22, 22, 22] \u2014 explicit box size in \u00c5 (alternative to BOX_ENVELOPING)",
+          "role": "param"
+        },
+        {
+          "id": "FLEX_RESIDUES",
+          "name": "FLEX_RESIDUES",
+          "dtype": "any",
+          "description": "A:315,A:286 \u2014 optional flexible sidechains; requires BOX_ENVELOPING or CENTER+SIZE; produces a flex PDBQT",
+          "role": "data"
+        },
+        {
+          "id": "ALLOW_BAD_RES",
+          "name": "ALLOW_BAD_RES",
+          "dtype": "any",
+          "description": "true \u2014 drop residues that fail meeko template matching (non-standard/modified res, e.g. CASH/NASH in 7AAD); auto-uses -x or -a per meeko version. false = fail loudly so you can inspect the PDB",
+          "role": "data"
+        }
+      ],
+      "out": [
+        {
+          "id": "receptor_pdbqt",
+          "name": "receptor_pdbqt",
+          "dtype": "any",
+          "description": "out/docking/receptor.pdbqt \u2014 rigid receptor, feed to Vina Docking"
+        },
+        {
+          "id": "flex_pdbqt",
+          "name": "flex_pdbqt",
+          "dtype": "any",
+          "description": "out/docking/receptor_flex.pdbqt \u2014 flexible residues (empty if FLEX_RESIDUES unset)"
+        },
+        {
+          "id": "box_file",
+          "name": "box_file",
+          "dtype": "file",
+          "description": "out/docking/receptor.box.txt \u2014 vina box config (empty if BOX_ENVELOPING unset)"
+        },
+        {
+          "id": "box_pdb",
+          "name": "box_pdb",
+          "dtype": "file",
+          "description": "out/docking/receptor.box.pdb \u2014 wireframe cube (empty if BOX_ENVELOPING unset)"
+        },
+        {
+          "id": "ngl_structure",
+          "name": "ngl_structure",
+          "dtype": "any",
+          "description": "{\"file_path\": \".../receptor.box.pdb\", \"representation\": \"line\"} \u2014 JSON spec for NGL Viewer 'structures' input"
+        }
+      ],
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 600,
+        "y": 0
+      }
+    },
+    {
+      "id": "read",
+      "kind": "script",
+      "ref": "custom:node_0fbab288",
+      "label": "Read Molecule File",
+      "params": {
+        "code": "def read_molecule_file(file_path=\"\", smiles_column=\"smiles\", name_column=\"\", delimiter=\"\"):\n    import os\n    import csv\n    from rdkit import Chem\n\n    ext = os.path.splitext(file_path)[1].lower()\n    records = []\n\n    if ext in (\".sdf\", \".sd\"):\n        for mol in Chem.SDMolSupplier(file_path):\n            if mol is None:\n                continue\n            rec = mol.GetPropsAsDict()\n            rec[\"smiles\"] = Chem.MolToSmiles(mol)\n            rec[\"molblock\"] = Chem.MolToMolBlock(mol)\n            records.append(rec)\n    else:\n        with open(file_path, newline=\"\") as f:\n            lines = [ln for ln in f.read().splitlines() if ln.strip()]\n        if lines:\n            delim = delimiter\n            if not delim:\n                delim = \"\\t\" if ext == \".tsv\" else (\",\" if ext == \".csv\" else \" \")\n            if delim == \"\\\\t\":\n                delim = \"\\t\"\n            rows = list(csv.reader(lines, delimiter=delim))\n            header = None\n            if rows and smiles_column in [c.strip() for c in rows[0]]:\n                header = [c.strip() for c in rows[0]]\n                rows = rows[1:]\n            for row in rows:\n                if not row:\n                    continue\n                rec = {}\n                if header:\n                    rec = {header[i]: row[i] for i in range(min(len(header), len(row)))}\n                    smi = rec.get(smiles_column, row[0])\n                else:\n                    smi = row[0].strip()\n                    if len(row) > 1:\n                        rec[\"name\"] = row[1].strip()\n                mol = Chem.MolFromSmiles(smi)\n                if mol is None:\n                    continue\n                rec[\"smiles\"] = Chem.MolToSmiles(mol)\n                records.append(rec)\n\n    result = {\n        \"records\": records,\n        \"smiles_list\": [r[\"smiles\"] for r in records],\n        \"num_records\": len(records),\n    }\n    import json as _json\n    print(_json.dumps(result, indent=2, default=str))\n    return result",
+        "function_name": "read_molecule_file"
+      },
+      "in": [
+        {
+          "id": "file_path",
+          "name": "file_path",
+          "dtype": "file",
+          "description": "Path to an .sdf/.sd, .smi, .csv or .tsv molecule file",
+          "role": "data",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "smiles_column",
+          "name": "smiles_column",
+          "dtype": "string",
+          "description": "Header name of the SMILES column (CSV/TSV inputs)",
+          "role": "param",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "name_column",
+          "name": "name_column",
+          "dtype": "string",
+          "description": "Header name of the name column (optional)",
+          "role": "param",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "delimiter",
+          "name": "delimiter",
+          "dtype": "string",
+          "description": "Column delimiter override (e.g. ',' or tab); auto-detected from extension when empty",
+          "role": "param",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "out": [
+        {
+          "id": "records",
+          "name": "records",
+          "dtype": "list",
+          "description": "List of record dicts: smiles + all properties from the file",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "smiles_list",
+          "name": "smiles_list",
+          "dtype": "list",
+          "description": "Canonical SMILES for every record",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "num_records",
+          "name": "num_records",
+          "dtype": "int",
+          "description": "Number of molecules read",
+          "required": false,
+          "multi": false
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": "",
+          "required": false,
+          "multi": false
+        }
+      ],
+      "ui": {
+        "output_open": true,
+        "x": 900,
+        "y": 0
+      },
+      "desc": "Read the 24-compound SMILES library",
+      "title": "Read Molecule File",
+      "origin": "custom:node_0fbab288",
+      "language": "python",
+      "type": "script"
+    },
+    {
+      "desc": "Define Mpro docking box around catalytic-site residues",
+      "id": "box",
+      "ref": "custom:node_7357ba3c",
+      "kind": "script",
+      "title": "Docking: Compute Search Box",
+      "label": "Docking: Compute Search Box",
+      "origin": "custom:node_7357ba3c",
+      "language": "python",
+      "in": [
+        {
+          "id": "mode",
+          "name": "mode",
+          "dtype": "string",
+          "description": "ligand \u2014 ligand | residues | manual",
+          "role": "param"
+        },
+        {
+          "id": "ligand_file",
+          "name": "ligand_file",
+          "dtype": "file",
+          "description": "data/1iep_ligand.sdf \u2014 reference ligand for mode=ligand (sdf/mol2/pdb/pdbqt)",
+          "role": "data"
+        },
+        {
+          "id": "receptor_pdb",
+          "name": "receptor_pdb",
+          "dtype": "file",
+          "description": "data/1iep_receptorH.pdb \u2014 receptor for mode=residues",
+          "role": "data"
+        },
+        {
+          "id": "residues",
+          "name": "residues",
+          "dtype": "string",
+          "description": "A:315,A:286 \u2014 chain:resno pairs for mode=residues ('315,286' = any chain)",
+          "role": "param"
+        },
+        {
+          "id": "padding",
+          "name": "padding",
+          "dtype": "float",
+          "description": "5.0 \u2014 \u00c5 added on every side in ligand/residues modes",
+          "role": "param"
+        },
+        {
+          "id": "center",
+          "name": "center",
+          "dtype": "list",
+          "description": "[15.1, 54.0, 17.1] \u2014 box centre x,y,z for mode=manual",
+          "role": "data"
+        },
+        {
+          "id": "size",
+          "name": "size",
+          "dtype": "list",
+          "description": "[22, 22, 22] \u2014 box size x,y,z (\u00c5) for mode=manual; vina caps each side at 30",
+          "role": "data"
+        },
+        {
+          "id": "output_prefix",
+          "name": "output_prefix",
+          "dtype": "string",
+          "description": "out/docking/box \u2014 writes <prefix>.txt (vina config) and <prefix>.pdb (wireframe)",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "center",
+          "name": "center",
+          "dtype": "list",
+          "description": "[15.107, 53.977, 17.143] \u2014 box centre coordinates"
+        },
+        {
+          "id": "size",
+          "name": "size",
+          "dtype": "int",
+          "description": "[20.2, 28.6, 25.2] \u2014 box dimensions in \u00c5"
+        },
+        {
+          "id": "box_file",
+          "name": "box_file",
+          "dtype": "file",
+          "description": "out/docking/box.txt \u2014 vina box config, feed to Vina Docking 'BOX_CONFIG'"
+        },
+        {
+          "id": "box_pdb",
+          "name": "box_pdb",
+          "dtype": "file",
+          "description": "out/docking/box.pdb \u2014 wireframe cube for visualization"
+        },
+        {
+          "id": "ngl_structure",
+          "name": "ngl_structure",
+          "dtype": "dict",
+          "description": "{\"file_path\": \".../box.pdb\", \"representation\": \"line\", \"options\": {\"colorValue\": \"yellow\"}} \u2014 connect to NGL Viewer 'structures' input"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "vals",
+          "name": "vals",
+          "dtype": "any",
+          "description": ""
+        },
+        {
+          "id": "coords",
+          "name": "coords",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def compute_docking_box(mode=\"ligand\", ligand_file=\"\", receptor_pdb=\"\", residues=\"\",\n                        padding=5.0, center=None, size: list=None, output_prefix=\"out/docking/box\"):\n    import os, json\n\n    def _parse_vec(v, name):\n        if v is None or (isinstance(v, str) and not v.strip()):\n            return None\n        if isinstance(v, str):\n            v = v.strip().strip(\"[]()\").replace(\" \", \"\")\n            v = [x for x in v.split(\",\") if x]\n        vals = [float(x) for x in v]\n        if len(vals) != 3:\n            raise ValueError(name + \" needs exactly 3 numbers, e.g. [15.1, 54.0, 17.1]\")\n        return vals\n\n    def _coords_from_file(path):\n        ext = os.path.splitext(str(path))[1].lower()\n        coords = []\n        if ext == \".sdf\":\n            lines = open(path).read().splitlines()\n            natoms = int(lines[3][0:3])\n            for l in lines[4:4 + natoms]:\n                coords.append((float(l[0:10]), float(l[10:20]), float(l[20:30])))\n        elif ext == \".mol2\":\n            in_atoms = False\n            for l in open(path):\n                if l.startswith(\"@<TRIPOS>ATOM\"):\n                    in_atoms = True\n                    continue\n                if l.startswith(\"@<TRIPOS>\") and in_atoms:\n                    break\n                if in_atoms and l.strip():\n                    p = l.split()\n                    coords.append((float(p[2]), float(p[3]), float(p[4])))\n        else:  # pdb / pdbqt / ent\n            for l in open(path):\n                if l.startswith((\"ATOM\", \"HETATM\")):\n                    coords.append((float(l[30:38]), float(l[38:46]), float(l[46:54])))\n        if not coords:\n            raise ValueError(\"No coordinates could be parsed from \" + str(path))\n        return coords\n\n    def _residue_coords(path, res_spec):\n        wanted = set()\n        for tok in str(res_spec).replace(\";\", \",\").split(\",\"):\n            tok = tok.strip()\n            if not tok:\n                continue\n            if \":\" in tok:\n                ch, num = tok.split(\":\", 1)\n                wanted.add((ch.strip(), num.strip()))\n            else:\n                wanted.add((\"\", tok))\n        coords = []\n        for l in open(path):\n            if not l.startswith((\"ATOM\", \"HETATM\")):\n                continue\n            ch, num = l[21].strip(), l[22:26].strip()\n            if (ch, num) in wanted or (\"\", num) in wanted:\n                coords.append((float(l[30:38]), float(l[38:46]), float(l[46:54])))\n        if not coords:\n            raise ValueError(\"No atoms matched residues '%s' in %s\" % (res_spec, path))\n        return coords\n\n    mode = str(mode).strip().lower()\n    pad = float(padding)\n\n    if mode == \"manual\":\n        c = _parse_vec(center, \"center\")\n        s = _parse_vec(size, \"size\")\n        if not c or not s:\n            raise ValueError(\"mode=manual needs center and size, e.g. [15.1, 54.0, 17.1] and [20, 20, 20]\")\n    else:\n        if mode == \"ligand\":\n            if not ligand_file:\n                raise ValueError(\"mode=ligand needs ligand_file (sdf/mol2/pdb/pdbqt)\")\n            coords = _coords_from_file(ligand_file)\n        elif mode == \"residues\":\n            if not receptor_pdb or not residues:\n                raise ValueError(\"mode=residues needs receptor_pdb and residues, e.g. 'A:42,A:84'\")\n            coords = _residue_coords(receptor_pdb, residues)\n        else:\n            raise ValueError(\"mode must be 'ligand', 'residues' or 'manual'\")\n        xs = [p[0] for p in coords]\n        ys = [p[1] for p in coords]\n        zs = [p[2] for p in coords]\n        c = [(min(xs) + max(xs)) / 2.0, (min(ys) + max(ys)) / 2.0, (min(zs) + max(zs)) / 2.0]\n        s = [(max(xs) - min(xs)) + 2 * pad,\n             (max(ys) - min(ys)) + 2 * pad,\n             (max(zs) - min(zs)) + 2 * pad]\n\n    c = [round(v, 3) for v in c]\n    s = [round(v, 3) for v in s]\n\n    out_dir = os.path.dirname(str(output_prefix))\n    if out_dir:\n        os.makedirs(out_dir, exist_ok=True)\n    box_txt = os.path.abspath(str(output_prefix) + \".txt\")\n    box_pdb = os.path.abspath(str(output_prefix) + \".pdb\")\n\n    with open(box_txt, \"w\") as fh:\n        fh.write(\"center_x = %.3f\\ncenter_y = %.3f\\ncenter_z = %.3f\\n\" % tuple(c))\n        fh.write(\"size_x = %.3f\\nsize_y = %.3f\\nsize_z = %.3f\\n\" % tuple(s))\n\n    # Wireframe PDB: 8 corner atoms + centre atom + 12 CONECT edges, so NGL\n    # 'line' representation renders the box as a cube.\n    hx, hy, hz = (v / 2.0 for v in s)\n    corners = [(c[0] + dx, c[1] + dy, c[2] + dz)\n               for dx in (-hx, hx) for dy in (-hy, hy) for dz in (-hz, hz)]\n    edges = [(i + 1, j + 1) for i in range(8) for j in range(i + 1, 8)\n             if bin(i ^ j).count(\"1\") == 1]\n    with open(box_pdb, \"w\") as fh:\n        for i, (x, y, z) in enumerate(corners, 1):\n            fh.write(\"ATOM  %5d   Ne BOX X   1    %8.3f%8.3f%8.3f  1.00 10.00          Ne\\n\" % (i, x, y, z))\n        fh.write(\"ATOM  %5d   Xe BOX X   1    %8.3f%8.3f%8.3f  1.00 10.00          Xe\\n\" % (9, c[0], c[1], c[2]))\n        for a, b in edges:\n            fh.write(\"CONECT%5d%5d\\n\" % (a, b))\n        fh.write(\"END\\n\")\n\n    print(\"Box center %s  size %s\" % (c, s))\n    result = {\n        \"center\": c,\n        \"size\": s,\n        \"box_file\": box_txt,\n        \"box_pdb\": box_pdb,\n        \"ngl_structure\": {\n            \"file_path\": box_pdb,\n            \"file_type\": \"pdb\",\n            \"representation\": \"line\",\n            \"name\": \"docking box\",\n            \"options\": {\"colorScheme\": \"uniform\", \"colorValue\": \"yellow\"},\n        },\n    }\n    print(json.dumps(result, indent=2, default=str))\n    return result\n",
+        "function_name": "compute_docking_box",
+        "mode": "ligand",
+        "residues": "HIS41,CYS145,HIS163,GLU166,MET165,THR25,ASN142,GLY143,SER144,LEU167,PRO168,ALA191,GLN192",
+        "padding": 4,
+        "output_prefix": "${WORKSPACE}/data/docking-dataset/results/medium/T0180/box"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 1200,
+        "y": 0
+      }
+    },
+    {
+      "desc": "Dock the 10-analog series against Mpro (exh 16)",
+      "id": "batch",
+      "ref": "custom:node_886db9df",
+      "kind": "script",
+      "title": "Vina: Batch Docking",
+      "label": "Vina: Batch Docking",
+      "origin": "custom:node_886db9df",
+      "language": "bash",
+      "in": [
+        {
+          "id": "CONDA_ENV",
+          "name": "CONDA_ENV",
+          "dtype": "any",
+          "description": "docking-biostudio \u2014 conda environment name",
+          "role": "data"
+        },
+        {
+          "id": "RECEPTOR_PDBQT",
+          "name": "RECEPTOR_PDBQT",
+          "dtype": "file",
+          "description": "out/docking/receptor.pdbqt \u2014 prepared rigid receptor",
+          "role": "data"
+        },
+        {
+          "id": "LIGANDS",
+          "name": "LIGANDS",
+          "dtype": "any",
+          "description": "out/docking/ligands_pdbqt \u2014 directory of .pdbqt files, or comma-separated paths",
+          "role": "data"
+        },
+        {
+          "id": "BOX_CONFIG",
+          "name": "BOX_CONFIG",
+          "dtype": "dict",
+          "description": "out/docking/box.txt \u2014 box config; overrides CENTER/SIZE",
+          "role": "data"
+        },
+        {
+          "id": "CENTER",
+          "name": "CENTER",
+          "dtype": "any",
+          "description": "[15.1, 54.0, 17.1] \u2014 box centre (used only when BOX_CONFIG is empty)",
+          "role": "data"
+        },
+        {
+          "id": "BOX_SIZE",
+          "name": "BOX_SIZE",
+          "dtype": "int",
+          "description": "[22, 22, 22] \u2014 box size in \u00c5 (used only when BOX_CONFIG is empty)",
+          "role": "param"
+        },
+        {
+          "id": "SCORING_FUNCTION",
+          "name": "SCORING_FUNCTION",
+          "dtype": "any",
+          "description": "vina \u2014 vina | vinardo",
+          "role": "data"
+        },
+        {
+          "id": "EXHAUSTIVENESS",
+          "name": "EXHAUSTIVENESS",
+          "dtype": "int",
+          "description": "8 \u2014 search thoroughness per ligand",
+          "role": "param"
+        },
+        {
+          "id": "N_POSES",
+          "name": "N_POSES",
+          "dtype": "int",
+          "description": "9 \u2014 poses per ligand",
+          "role": "param"
+        },
+        {
+          "id": "CPU",
+          "name": "CPU",
+          "dtype": "int",
+          "description": "0 \u2014 CPU cores (0 = all)",
+          "role": "param"
+        },
+        {
+          "id": "OUTPUT_DIR",
+          "name": "OUTPUT_DIR",
+          "dtype": "file",
+          "description": "out/docking/batch \u2014 writes <stem>_docked.pdbqt + .log + summary.csv",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "summary_csv",
+          "name": "summary_csv",
+          "dtype": "any",
+          "description": "out/docking/batch/summary.csv \u2014 ligand_id,best_affinity,num_poses,out_pdbqt per ligand"
+        },
+        {
+          "id": "num_docked",
+          "name": "num_docked",
+          "dtype": "int",
+          "description": "12 \u2014 ligands successfully docked"
+        },
+        {
+          "id": "results",
+          "name": "results",
+          "dtype": "any",
+          "description": "[{\"ligand\": \"caffeine\", \"best_affinity\": -5.9, \"num_poses\": 9}] \u2014 JSON summary"
+        },
+        {
+          "id": "output_dir",
+          "name": "output_dir",
+          "dtype": "file",
+          "description": "out/docking/batch \u2014 directory with all poses and logs"
+        }
+      ],
+      "params": {
+        "code": "#!/bin/bash\nset -euo pipefail\n\n# Input variables (will become input handles)\nCONDA_ENV=\"${CONDA_ENV:-docking-biostudio}\"\nRECEPTOR_PDBQT=\"\"\nLIGANDS=\"\"\nBOX_CONFIG=\"\"\nCENTER=\"\"\nBOX_SIZE=\"\"\nSCORING_FUNCTION=\"vina\"\nEXHAUSTIVENESS=8\nN_POSES=9\nCPU=0\nOUTPUT_DIR=\"out/docking/batch\"\n\n# Activate conda environment\nif command -v conda &>/dev/null; then\n    set +u\n    eval \"$(conda shell.bash hook)\"\n    conda activate \"$CONDA_ENV\"\n    set -u\n    echo \"Activated conda env: $CONDA_ENV\"\nelse\n    echo \"Conda not found - running in current environment\"\nfi\n\nif [ ! -f \"$RECEPTOR_PDBQT\" ]; then\n    echo \"ERROR: receptor PDBQT not found: $RECEPTOR_PDBQT\" >&2\n    exit 1\nfi\n\nCX=\"\"; CY=\"\"; CZ=\"\"; SX=\"\"; SY=\"\"; SZ=\"\"\nif [ -n \"$BOX_CONFIG\" ] && [ -f \"$BOX_CONFIG\" ]; then\n    CX=$(awk -F= '/center_x/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    CY=$(awk -F= '/center_y/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    CZ=$(awk -F= '/center_z/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    SX=$(awk -F= '/size_x/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    SY=$(awk -F= '/size_y/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\n    SZ=$(awk -F= '/size_z/{gsub(/ /,\"\",$2);print $2}' \"$BOX_CONFIG\")\nelif [ -n \"$CENTER\" ] && [ -n \"$BOX_SIZE\" ]; then\n    CSTR=$(echo \"$CENTER\" | tr -d '[]() ')\n    SSTR=$(echo \"$BOX_SIZE\" | tr -d '[]() ')\n    CX=$(echo \"$CSTR\" | cut -d, -f1); CY=$(echo \"$CSTR\" | cut -d, -f2); CZ=$(echo \"$CSTR\" | cut -d, -f3)\n    SX=$(echo \"$SSTR\" | cut -d, -f1); SY=$(echo \"$SSTR\" | cut -d, -f2); SZ=$(echo \"$SSTR\" | cut -d, -f3)\nfi\nif [ -z \"${CX:-}\" ] || [ -z \"${SX:-}\" ]; then\n    echo \"ERROR: no search box - provide BOX_CONFIG or CENTER + SIZE\" >&2\n    exit 1\nfi\n\n# Collect ligand list: directory of *.pdbqt, or comma/[ ]-separated paths\ndeclare -a LIG=()\nif [ -d \"$LIGANDS\" ]; then\n    while IFS= read -r f; do LIG+=(\"$f\"); done < <(find \"$LIGANDS\" -maxdepth 1 -name '*.pdbqt' | sort)\nelse\n    while IFS= read -r f; do\n        f=\"$(echo \"$f\" | sed 's/^ *//;s/ *$//;s/^\"//;s/\"$//')\"\n        [ -n \"$f\" ] && LIG+=(\"$f\")\n    done < <(echo \"$LIGANDS\" | tr -d '[]' | tr ',' '\\n')\nfi\nif [ \"${#LIG[@]}\" -eq 0 ]; then\n    echo \"ERROR: no ligand .pdbqt files found in: $LIGANDS\" >&2\n    exit 1\nfi\necho \"Batch docking ${#LIG[@]} ligand(s)\"\n\nmkdir -p \"$OUTPUT_DIR\"\nSUMMARY=\"$OUTPUT_DIR/summary.csv\"\necho \"ligand_id,ligand_file,best_affinity,num_poses,out_pdbqt\" > \"$SUMMARY\"\n\nRESULTS=\"[\"; ND=0\nfor L in \"${LIG[@]}\"; do\n    stem=\"$(basename \"$L\" .pdbqt)\"\n    OUT=\"$OUTPUT_DIR/${stem}_docked.pdbqt\"\n    LOG=\"${OUT%.pdbqt}.log\"\n    ARGS=(--receptor \"$RECEPTOR_PDBQT\" --ligand \"$L\"\n          --center_x \"$CX\" --center_y \"$CY\" --center_z \"$CZ\"\n          --size_x \"$SX\" --size_y \"$SY\" --size_z \"$SZ\"\n          --scoring \"$SCORING_FUNCTION\" --exhaustiveness \"$EXHAUSTIVENESS\"\n          --num_modes \"$N_POSES\" --out \"$OUT\")\n    if [ \"$CPU\" -gt 0 ] 2>/dev/null; then ARGS+=(--cpu \"$CPU\"); fi\n    echo \"  Docking $stem ...\"\n    if ! vina \"${ARGS[@]}\" > \"$LOG\" 2>&1; then\n        echo \"    FAILED (see $LOG)\"\n        continue\n    fi\n    best=$(awk '/^[[:space:]]*[0-9]+[[:space:]]+-?[0-9]+(\\.[0-9]+)?[[:space:]]+[0-9]+(\\.[0-9]+)?[[:space:]]+[0-9]+(\\.[0-9]+)?[[:space:]]*$/{print $2; exit}' \"$LOG\")\n    np=$(awk '/^[[:space:]]*[0-9]+[[:space:]]+-?[0-9]+(\\.[0-9]+)?[[:space:]]+[0-9]+(\\.[0-9]+)?[[:space:]]+[0-9]+(\\.[0-9]+)?[[:space:]]*$/{n++} END{print n+0}' \"$LOG\")\n    echo \"$stem,$L,$best,$np,$OUT\" >> \"$SUMMARY\"\n    [ \"$ND\" -gt 0 ] && RESULTS+=\",\"\n    RESULTS+=\"{\\\"ligand\\\":\\\"$stem\\\",\\\"best_affinity\\\":${best:-null},\\\"num_poses\\\":$np,\\\"out_pdbqt\\\":\\\"$(realpath \"$OUT\")\\\"}\"\n    ND=$((ND + 1))\n    echo \"    best=$best kcal/mol ($np poses)\"\ndone\nRESULTS+=\"]\"\n\necho \"\"\necho \"Docked $ND/${#LIG[@]} ligands -> $SUMMARY\"\necho \"__BASH_OUTPUT__ summary_csv=$(realpath \"$SUMMARY\")\"\necho \"__BASH_OUTPUT__ num_docked=$ND\"\necho \"__BASH_OUTPUT__ results=$RESULTS\"\necho \"__BASH_OUTPUT__ output_dir=$(realpath \"$OUTPUT_DIR\")\"\n",
+        "function_name": "vina_batch_docking",
+        "CONDA_ENV": "docking-biostudio",
+        "EXHAUSTIVENESS": 12,
+        "N_POSES": 7,
+        "CPU": 4,
+        "OUTPUT_DIR": "${WORKSPACE}/data/docking-dataset/results/medium/T0180/docked_batch"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 1500,
+        "y": 0
+      }
+    },
+    {
+      "id": "parse",
+      "ref": "custom:node_94b19e41",
+      "kind": "script",
+      "title": "Docking: Parse Vina Results",
+      "label": "Docking: Parse Vina Results",
+      "origin": "custom:node_94b19e41",
+      "language": "python",
+      "in": [
+        {
+          "id": "out_pdbqt",
+          "name": "out_pdbqt",
+          "dtype": "file",
+          "description": "out/docking/docked.pdbqt \u2014 Vina output file from Vina Docking / Batch Docking",
+          "role": "sink"
+        },
+        {
+          "id": "top_k",
+          "name": "top_k",
+          "dtype": "int",
+          "description": "5 \u2014 keep only the top-k poses by affinity (0 = all poses)",
+          "role": "param"
+        },
+        {
+          "id": "results_csv",
+          "name": "results_csv",
+          "dtype": "string",
+          "description": "out/docking/results.csv \u2014 optional CSV write path (empty = don't write)",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "poses",
+          "name": "poses",
+          "dtype": "list",
+          "description": "[{\"pose\": 1, \"affinity\": -13.27, \"rmsd_lb\": 0.0, \"rmsd_ub\": 0.0}] \u2014 pose table sorted best-first"
+        },
+        {
+          "id": "best_affinity",
+          "name": "best_affinity",
+          "dtype": "float",
+          "description": "-13.27 \u2014 best (most negative) affinity, kcal/mol"
+        },
+        {
+          "id": "num_poses",
+          "name": "num_poses",
+          "dtype": "int",
+          "description": "9 \u2014 number of poses parsed"
+        },
+        {
+          "id": "results_csv",
+          "name": "results_csv",
+          "dtype": "file",
+          "description": "out/docking/results.csv \u2014 written CSV path (empty if not requested)"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def parse_docking_results(out_pdbqt=\"\", top_k=0, results_csv=\"\"):\n    import os, json\n\n    if not out_pdbqt or not os.path.exists(str(out_pdbqt)):\n        raise ValueError(\"out_pdbqt file not found: '%s'\" % out_pdbqt)\n\n    poses = []\n    cur = None\n    for l in open(out_pdbqt):\n        if l.startswith(\"MODEL\"):\n            try:\n                cur = int(l.split()[1])\n            except (IndexError, ValueError):\n                cur = None\n        elif l.startswith(\"REMARK VINA RESULT\"):\n            parts = l.split(\":\", 1)[1].split()\n            if len(parts) >= 3:\n                poses.append({\n                    \"pose\": cur or len(poses) + 1,\n                    \"affinity\": float(parts[0]),\n                    \"rmsd_lb\": float(parts[1]),\n                    \"rmsd_ub\": float(parts[2]),\n                })\n\n    if not poses:\n        raise ValueError(\"No 'REMARK VINA RESULT' lines found in %s - is this a Vina output pdbqt?\" % out_pdbqt)\n    poses.sort(key=lambda p: p[\"affinity\"])\n    top_k = int(top_k)\n    if top_k > 0:\n        poses = poses[:top_k]\n\n    csv_path = \"\"\n    if str(results_csv).strip():\n        csv_path = os.path.abspath(str(results_csv))\n        d = os.path.dirname(csv_path)\n        if d:\n            os.makedirs(d, exist_ok=True)\n        with open(csv_path, \"w\") as fh:\n            fh.write(\"pose,affinity_kcal_mol,rmsd_lb,rmsd_ub\\n\")\n            for p in poses:\n                fh.write(\"%d,%.3f,%.3f,%.3f\\n\" % (p[\"pose\"], p[\"affinity\"], p[\"rmsd_lb\"], p[\"rmsd_ub\"]))\n\n    result = {\n        \"poses\": poses,\n        \"best_affinity\": poses[0][\"affinity\"],\n        \"num_poses\": len(poses),\n        \"results_csv\": csv_path,\n    }\n    print(json.dumps(result, indent=2, default=str))\n    return result\n",
+        "function_name": "parse_docking_results",
+        "out_pdbqt": "${WORKSPACE}/data/docking-dataset/results/medium/T0180/docked_batch/aspirin_docked.pdbqt",
+        "top_k": 5,
+        "results_csv": "${WORKSPACE}/data/docking-dataset/results/medium/T0180/vina_scores.csv"
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 1800,
+        "y": 0
+      },
+      "desc": "Docking: Parse Vina Results"
+    },
+    {
+      "desc": "ProLIF interaction fingerprints over aspirin poses",
+      "id": "prolif",
+      "ref": "custom:node_8665a7ad",
+      "kind": "script",
+      "title": "ProLIF: Interaction Fingerprints",
+      "label": "ProLIF: Interaction Fingerprints",
+      "origin": "custom:node_8665a7ad",
+      "language": "python",
+      "in": [
+        {
+          "id": "protein_path",
+          "name": "protein_path",
+          "dtype": "file",
+          "description": "Protein structure file (PDB/mmCIF), e.g. the prepared receptor",
+          "role": "data"
+        },
+        {
+          "id": "ligand_path",
+          "name": "ligand_path",
+          "dtype": "file",
+          "description": "Ligand poses file \u2014 one or more poses (SDF, MOL2, or PDBQT)",
+          "role": "data"
+        },
+        {
+          "id": "ligand_format",
+          "name": "ligand_format",
+          "dtype": "string",
+          "description": "Pose file format: sdf | mol2 | pdbqt",
+          "role": "param"
+        },
+        {
+          "id": "interactions",
+          "name": "interactions",
+          "dtype": "string",
+          "description": "'all' or comma-separated list, e.g. HBDonor,HBAcceptor,Hydrophobic,PiStacking,PiCation,CationPi,Anionic,Cationic,FaceToFace,EdgeToFace,VdWContact,XBDonor,XBAcceptor,MetalDonor,MetalAcceptor",
+          "role": "param"
+        },
+        {
+          "id": "vicinity_cutoff",
+          "name": "vicinity_cutoff",
+          "dtype": "float",
+          "description": "\u00c5 radius around the ligand that defines interacting residues",
+          "role": "param"
+        },
+        {
+          "id": "output_pickle",
+          "name": "output_pickle",
+          "dtype": "string",
+          "description": "Path to save the Fingerprint object (for the LigNetwork / Barcode nodes)",
+          "role": "sink"
+        }
+      ],
+      "out": [
+        {
+          "id": "df",
+          "name": "df",
+          "dtype": "table",
+          "description": "Interaction matrix: ligand pose \u00d7 (residue, interaction type)"
+        },
+        {
+          "id": "residue_counts",
+          "name": "residue_counts",
+          "dtype": "dict",
+          "description": "Total interactions per protein residue across all poses"
+        },
+        {
+          "id": "num_poses",
+          "name": "num_poses",
+          "dtype": "int",
+          "description": "Number of ligand poses analyzed"
+        },
+        {
+          "id": "interactions_found",
+          "name": "interactions_found",
+          "dtype": "list",
+          "description": "Interaction types that were actually detected"
+        },
+        {
+          "id": "fp_pickle",
+          "name": "fp_pickle",
+          "dtype": "file",
+          "description": "Pickled Fingerprint object \u2014 feed to the plot nodes"
+        },
+        {
+          "id": "result",
+          "name": "result",
+          "dtype": "any",
+          "description": ""
+        }
+      ],
+      "params": {
+        "code": "def prolif_fingerprint(protein_path=\"\", ligand_path=\"\", ligand_format=\"sdf\", interactions=\"all\", vicinity_cutoff=6.0, output_pickle=\"data/prolif/fingerprint.pkl\"):\n    import os\n    import prolif as plf\n    from rdkit import Chem\n\n    if not protein_path or not os.path.isfile(protein_path):\n        raise ValueError(f\"protein_path is not a file: {protein_path}\")\n    if not ligand_path or not os.path.isfile(ligand_path):\n        raise ValueError(f\"ligand_path is not a file: {ligand_path}\")\n\n    fmt = str(ligand_format).strip().lower()\n    suppliers = {\"sdf\": plf.sdf_supplier, \"mol2\": plf.mol2_supplier, \"pdbqt\": plf.pdbqt_supplier}\n    if fmt not in suppliers:\n        raise ValueError(f\"ligand_format must be one of {sorted(suppliers)}; got {ligand_format}\")\n\n    ext = os.path.splitext(protein_path)[1].lower()\n    if ext in (\".cif\", \".mmcif\"):\n        pmol = Chem.MolFromMMCifFile(protein_path, sanitize=False, removeHs=False)\n    else:\n        pmol = Chem.MolFromPDBFile(protein_path, sanitize=False, removeHs=False)\n    if pmol is None:\n        raise ValueError(f\"Could not parse protein file: {protein_path}\")\n    prot = plf.Molecule.from_rdkit(pmol)\n\n    poses = [p for p in suppliers[fmt](ligand_path) if p is not None]\n    if not poses:\n        raise ValueError(f\"No ligand poses could be read from {ligand_path}\")\n\n    if str(interactions).strip().lower() in (\"\", \"all\"):\n        its = \"all\"\n    else:\n        its = [s.strip() for s in str(interactions).split(\",\") if s.strip()]\n\n    fp = plf.Fingerprint(its, vicinity_cutoff=float(vicinity_cutoff))\n    fp.run_from_iterable(poses, prot)\n\n    df = fp.to_dataframe()\n    # MultiIndex columns (ligand, residue, interaction) -> flatten for display\n    flat = df.copy()\n    flat.columns = [\" | \".join(str(p) for p in col) if isinstance(col, tuple) else str(col) for col in df.columns]\n    flat.index = flat.index.astype(str)\n\n    residue_counts = {}\n    interactions_found = set()\n    for col in df.columns:\n        if isinstance(col, tuple) and len(col) >= 2:\n            res, it = str(col[-2]), str(col[-1])\n        else:\n            res, it = str(col), \"\"\n        n = int(df[col].sum())\n        if n > 0:\n            residue_counts[res] = residue_counts.get(res, 0) + n\n            if it:\n                interactions_found.add(it)\n\n    os.makedirs(os.path.dirname(os.path.abspath(output_pickle)) or \".\", exist_ok=True)\n    fp.to_pickle(output_pickle)\n\n    result = {\n        \"df\": flat,\n        \"residue_counts\": dict(sorted(residue_counts.items(), key=lambda kv: -kv[1])),\n        \"num_poses\": len(poses),\n        \"interactions_found\": sorted(interactions_found),\n        \"fp_pickle\": os.path.abspath(output_pickle),\n    }\n    import json as _json\n    summary = {k: (f\"{v.shape[0]}x{v.shape[1]}\" if k == \"df\" else v) for k, v in result.items()}\n    print(_json.dumps(summary, indent=2, default=str))\n    return result",
+        "function_name": "prolif_fingerprint",
+        "ligand_format": "pdbqt",
+        "output_pickle": "${WORKSPACE}/data/docking-dataset/results/medium/T0180/prolif_fp.pkl",
+        "ligand_path": "${WORKSPACE}/data/docking-dataset/results/medium/T0180/docked_batch/aspirin_docked.pdbqt",
+        "interactions": "all",
+        "vicinity_cutoff": 6.0
+      },
+      "type": "script",
+      "ui": {
+        "output_open": true,
+        "x": 2100,
+        "y": 0
+      },
+      "env": {
+        "python_env": "conda:docking-biostudio",
+        "python": "/opt/anaconda3/envs/docking-biostudio/bin/python"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "in_pdb.value",
+      "to": "fetch.pdb_id"
+    },
+    {
+      "from": "fetch.structure_file",
+      "to": "preprec.RECEPTOR_PDB"
+    },
+    {
+      "from": "in_lib.value",
+      "to": "read.file_path"
+    },
+    {
+      "from": "in_boxref.value",
+      "to": "box.ligand_file"
+    },
+    {
+      "from": "box.center",
+      "to": "batch.CENTER"
+    },
+    {
+      "from": "box.size",
+      "to": "batch.BOX_SIZE"
+    },
+    {
+      "from": "preprec.receptor_pdbqt",
+      "to": "batch.RECEPTOR_PDBQT"
+    },
+    {
+      "from": "in_pdbqt_dir.value",
+      "to": "batch.LIGANDS"
+    },
+    {
+      "from": "fetch.structure_file",
+      "to": "prolif.protein_path"
+    }
+  ]
+}

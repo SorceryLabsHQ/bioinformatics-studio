@@ -1,0 +1,13 @@
+**/node_modules
+**/__pycache__
+**/.venv
+frontend/dist
+backend/dist
+backend/build
+.git
+*.log
+**/.env*
+backend/*.pdb
+backend/o.txt
+backend/test_report.nbk
+backend/nuitka-crash-report.xml
